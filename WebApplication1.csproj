@@ -4,6 +4,7 @@
 		<TargetFramework>net10.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
+		<UserSecretsId>SmartAgriculture-Local-OpenAI-2bc4bb97</UserSecretsId>
 		<InvariantGlobalization>false</InvariantGlobalization>
 
 		<PublishAot>false</PublishAot>

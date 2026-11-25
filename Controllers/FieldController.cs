@@ -30,7 +30,8 @@ namespace WebApplication1.Controllers
         [Authorize(Policy = Permissions.FieldRead)]
         public async Task<IActionResult> GetAll()
         {
-            return Ok(await _service.GetAllAsync());
+            var fields = await _service.GetAllAsync();
+            return Ok(fields.Select(MapField).ToList());
         }
 
         // GET: api/Field/1
@@ -47,7 +48,7 @@ namespace WebApplication1.Controllers
                     message = "Không tìm thấy thửa ruộng"
                 });
 
-            return Ok(field);
+            return Ok(MapField(field));
         }
 
         // POST: api/Field
@@ -79,7 +80,7 @@ namespace WebApplication1.Controllers
             return CreatedAtAction(
                 nameof(GetById),
                 new { id = created.Id },
-                created);
+                MapField(created));
         }
 
         // PUT: api/Field/1
@@ -117,7 +118,7 @@ namespace WebApplication1.Controllers
                     message = "Không tìm thấy thửa ruộng"
                 });
 
-            return Ok(updated);
+            return Ok(MapField(updated));
         }
 
         // DELETE: api/Field/1
@@ -159,6 +160,24 @@ namespace WebApplication1.Controllers
         private ObjectResult Forbidden(string message)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { message });
+        }
+
+        private static FieldResponseDto MapField(Field field)
+        {
+            return new FieldResponseDto
+            {
+                Id = field.Id,
+                Name = field.Name,
+                FarmId = field.FarmId,
+                SoilType = field.SoilType,
+                Area = field.Area,
+                Description = field.Description,
+                Farm = field.Farm == null ? null : new FieldFarmDto
+                {
+                    Id = field.Farm.Id,
+                    Name = field.Farm.Name
+                }
+            };
         }
     }
 }

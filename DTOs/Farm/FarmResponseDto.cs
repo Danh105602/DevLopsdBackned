@@ -9,6 +9,14 @@ namespace WebApplication1.DTOs.Farm
 
         public string Location { get; set; } = string.Empty;
 
+        public string Address { get; set; } = string.Empty;
+
+        public double? Latitude { get; set; }
+
+        public double? Longitude { get; set; }
+
+        public string? PlaceId { get; set; }
+
         public double Area { get; set; }
 
         public int OwnerId { get; set; }

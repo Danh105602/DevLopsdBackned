@@ -13,6 +13,16 @@ namespace WebApplication1.Models
         [MaxLength(200)]
         public string Location { get; set; } = string.Empty;
 
+        [MaxLength(200)]
+        public string Address { get; set; } = string.Empty;
+
+        public double? Latitude { get; set; }
+
+        public double? Longitude { get; set; }
+
+        [MaxLength(200)]
+        public string? PlaceId { get; set; }
+
         public double Area { get; set; }
 
         public int OwnerId { get; set; }

@@ -1,0 +1,15 @@
+export type User = { id?: string; username: string; email?: string; role: string; permissions: string[] }
+export type AuthPayload = { accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }
+export type Farm = { id: number; name: string; location: string; address?: string; latitude?: number; longitude?: number; placeId?: string; area: number; ownerId: number; owner?: { username: string; fullName?: string }; fields?: Field[] }
+export type Field = { id: number; name: string; farmId: number; soilType?: string; area: number; description?: string; farm?: Farm }
+export type Crop = { id: number; name: string; category: string; description: string; growthDays: number }
+export type Planting = { id: number; fieldId: number; cropId: number; plantingDate: string; expectedHarvestDate?: string; status: string }
+export type SensorDevice = { id: number; deviceCode: string; name: string; fieldId: number; isActive: boolean; createdAt: string; lastSeenAt?: string; revokedAt?: string; apiKey?: string }
+export type Alert = { id: number; alertRuleId: number; sensorDeviceId: number; severity: string; message: string; status: string; triggeredAtUtc: string; fieldId: number }
+export type MetricPoint = { bucketStart: string; readingCount: number; temperatureAverage?: number; airHumidityAverage?: number; soilMoistureAverage?: number; pHAverage?: number }
+export type DashboardOverview = { farmCount: number; fieldCount: number; plantingCount: number; plantingsByStatus: { name: string; count: number }[] }
+export type DashboardHarvest = { harvestCount: number; totalQuantityKg: number; byMonth: { year: number; month: number; quantityKg: number }[]; expectedVsActual?: { averageVarianceDays?: number } }
+export type DashboardCare = { overdueCount: number; upcomingNext7DaysCount: number; completionRatePercent: number }
+export type DashboardPests = { activeCount: number; highSeverityActiveCount: number }
+export type AuditLog = { id: number; userId?: number; username: string; role: string; action: string; entityName: string; entityId: number; oldValues?: string; newValues?: string; timestamp: string }
+export type Paged<T> = { items: T[]; totalCount: number; pageNumber: number; pageSize: number; totalPages: number }

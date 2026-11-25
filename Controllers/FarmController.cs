@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,10 +15,12 @@ namespace WebApplication1.Controllers
     public class FarmController : ControllerBase
     {
         private readonly IFarmService _service;
+        private readonly IWeatherService _weatherService;
 
-        public FarmController(IFarmService service)
+        public FarmController(IFarmService service, IWeatherService weatherService)
         {
             _service = service;
+            _weatherService = weatherService;
         }
 
         // GET: api/Farm
@@ -59,10 +62,18 @@ namespace WebApplication1.Controllers
             if (!TryGetUserId(out var userId))
                 return Unauthorized();
 
+            var address = (dto.Address ?? dto.Location)?.Trim();
+            if (string.IsNullOrWhiteSpace(address)) return BadRequest(new { message = "Vui lòng nhập địa chỉ nông trại." });
+            if (dto.Latitude is null || dto.Longitude is null) return BadRequest(new { message = "Vui lòng chọn vị trí chính xác trên bản đồ." });
+
             var farm = new Farm
             {
                 Name = dto.Name,
-                Location = dto.Location,
+                Location = address,
+                Address = address,
+                Latitude = dto.Latitude,
+                Longitude = dto.Longitude,
+                PlaceId = dto.PlaceId,
                 Area = dto.Area,
                 OwnerId = User.IsInRole("Admin") ? dto.OwnerId : userId
             };
@@ -104,10 +115,18 @@ namespace WebApplication1.Controllers
                 });
             }
 
+            var address = (dto.Address ?? dto.Location)?.Trim();
+            if (string.IsNullOrWhiteSpace(address)) return BadRequest(new { message = "Vui lòng nhập địa chỉ nông trại." });
+            if (dto.Latitude is null || dto.Longitude is null) return BadRequest(new { message = "Vui lòng chọn vị trí chính xác trên bản đồ." });
+
             var farm = new Farm
             {
                 Name = dto.Name,
-                Location = dto.Location,
+                Location = address,
+                Address = address,
+                Latitude = dto.Latitude,
+                Longitude = dto.Longitude,
+                PlaceId = dto.PlaceId,
                 Area = dto.Area,
                 OwnerId = isAdmin ? dto.OwnerId : existing.OwnerId
             };
@@ -154,6 +173,32 @@ namespace WebApplication1.Controllers
                 out userId);
         }
 
+        private async Task<(string? Location, IActionResult? Error)> ResolveLocationAsync(string? location, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrWhiteSpace(location) || location.Trim().Length < 2)
+                return (null, BadRequest(new { message = "Hãy nhập tên địa điểm thực tế, ví dụ xã, huyện hoặc tỉnh/thành phố." }));
+
+            try
+            {
+                var resolved = await _weatherService.ValidateFarmLocationAsync(location, cancellationToken);
+                return resolved is null
+                    ? (null, BadRequest(new { message = "Không tìm thấy địa điểm này. Hãy chọn một địa điểm trong danh sách gợi ý." }))
+                    : (resolved, null);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return (null, StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ kiểm tra địa điểm phản hồi quá lâu. Vui lòng thử lại." }));
+            }
+            catch (HttpRequestException)
+            {
+                return (null, StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không kết nối được dịch vụ kiểm tra địa điểm. Nông trại chưa được lưu, hãy thử lại." }));
+            }
+            catch (JsonException)
+            {
+                return (null, StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dữ liệu địa điểm nhận được không hợp lệ. Nông trại chưa được lưu." }));
+            }
+        }
+
         // Chuyển Entity Farm thành DTO an toàn
         private static FarmResponseDto MapFarm(Farm farm)
         {
@@ -162,6 +207,10 @@ namespace WebApplication1.Controllers
                 Id = farm.Id,
                 Name = farm.Name,
                 Location = farm.Location,
+                Address = string.IsNullOrWhiteSpace(farm.Address) ? farm.Location : farm.Address,
+                Latitude = farm.Latitude,
+                Longitude = farm.Longitude,
+                PlaceId = farm.PlaceId,
                 Area = farm.Area,
                 OwnerId = farm.OwnerId,
                 CreatedAt = farm.CreatedAt,

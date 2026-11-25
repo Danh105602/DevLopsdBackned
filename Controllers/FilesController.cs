@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using WebApplication1.Services;
 using static WebApplication1.DTOs.FileUploadDbDto;
 
@@ -10,10 +11,14 @@ namespace WebApplication1.Controllers
     public class FilesController : ControllerBase
     {
         private readonly IFileService _fileService;
+        private readonly IPestIncidentService _pestIncidents;
+        private readonly IOwnershipService _ownership;
 
-        public FilesController(IFileService fileService)
+        public FilesController(IFileService fileService, IPestIncidentService pestIncidents, IOwnershipService ownership)
         {
             _fileService = fileService;
+            _pestIncidents = pestIncidents;
+            _ownership = ownership;
         }
 
         [HttpPost("upload")]
@@ -40,6 +45,18 @@ namespace WebApplication1.Controllers
         [HttpGet("download/{id:int}")]
         public async Task<IActionResult> Download(int id)
         {
+            var access = await _pestIncidents.GetAttachmentAccessAsync(id);
+            if (access.IsAttached)
+            {
+                if (User.Identity?.IsAuthenticated != true) return Unauthorized();
+                if (!User.IsInRole("Admin"))
+                {
+                    var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    if (!int.TryParse(claim, out var userId) || !access.PlantingId.HasValue ||
+                        !await _ownership.OwnsPlantingAsync(access.PlantingId.Value, userId))
+                        return Forbid();
+                }
+            }
             var fileDto = await _fileService.GetFileForDownloadAsync(id);
 
             if (fileDto == null)

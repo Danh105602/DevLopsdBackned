@@ -53,6 +53,10 @@ namespace WebApplication1.Repositories
 
             existingFarm.Name = farm.Name;
             existingFarm.Location = farm.Location;
+            existingFarm.Address = farm.Address;
+            existingFarm.Latitude = farm.Latitude;
+            existingFarm.Longitude = farm.Longitude;
+            existingFarm.PlaceId = farm.PlaceId;
             existingFarm.Area = farm.Area;
             existingFarm.OwnerId = farm.OwnerId;
 

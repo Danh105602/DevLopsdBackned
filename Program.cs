@@ -43,6 +43,18 @@ try
     // ========================================
 
     builder.Services.AddControllers();
+    builder.Services.AddMemoryCache();
+
+    // Frontend origins are configurable for deployment. Vite's local origin
+    // is included for development; do not use a wildcard with bearer tokens.
+    var frontendOrigins = builder.Configuration
+        .GetSection("Frontend:AllowedOrigins")
+        .Get<string[]>() ?? ["http://localhost:5173"];
+    builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
+        policy.WithOrigins(frontendOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
 
     // ========================================
     // 4. DATABASE CONFIGURATION
@@ -59,6 +71,26 @@ try
 
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseSqlServer(connectionString));
+
+    var openAiApiKey = builder.Configuration[$"{PlantAssistantOptions.SectionName}:ApiKey"];
+    if (string.IsNullOrWhiteSpace(openAiApiKey))
+        openAiApiKey = builder.Configuration["OPENAI_API_KEY"];
+    builder.Services.Configure<PlantAssistantOptions>(options =>
+    {
+        builder.Configuration.GetSection(PlantAssistantOptions.SectionName).Bind(options);
+        if (string.IsNullOrWhiteSpace(options.ApiKey))
+            options.ApiKey = openAiApiKey;
+    });
+    builder.Services.AddHttpClient<IPlantAssistantService, PlantAssistantService>(client =>
+    {
+        client.BaseAddress = new Uri("https://api.openai.com/v1/");
+        client.Timeout = TimeSpan.FromSeconds(45);
+    });
+    builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(12);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartAgriculture/1.0");
+    });
 
     // ========================================
     // 5. DEPENDENCY INJECTION
@@ -87,6 +119,30 @@ try
     // HARVEST
     builder.Services.AddScoped<IHarvestRepository, HarvestRepository>();
     builder.Services.AddScoped<IHarvestService, HarvestService>();
+
+    // CARE SCHEDULE
+    builder.Services.AddScoped<ICareScheduleRepository, CareScheduleRepository>();
+    builder.Services.AddScoped<ICareScheduleService, CareScheduleService>();
+
+    // PEST INCIDENT
+    builder.Services.AddScoped<IPestIncidentRepository, PestIncidentRepository>();
+    builder.Services.AddScoped<IPestIncidentService, PestIncidentService>();
+
+    // DASHBOARD
+    builder.Services.AddScoped<IDashboardService, DashboardService>();
+
+    // IOT
+    builder.Services.AddScoped<ISensorDeviceService, SensorDeviceService>();
+    builder.Services.AddScoped<ISensorTelemetryService, SensorTelemetryService>();
+    builder.Services.AddScoped<IAlertService, AlertService>();
+    builder.Services.AddScoped<ISensorMaintenanceService, SensorMaintenanceService>();
+    builder.Services.AddSingleton<SensorDeviceRateLimiter>();
+    builder.Services.AddSingleton<SensorRealtimePublisher>();
+    builder.Services.AddHostedService<SensorRealtimePublisher>(
+        provider => provider.GetRequiredService<SensorRealtimePublisher>());
+    builder.Services.AddHostedService<SensorRetentionWorker>();
+    builder.Services.AddHostedService<SensorOfflineAlertWorker>();
+    builder.Services.AddSignalR();
 
     // FILE
     builder.Services.AddScoped<IFileRepository, FileRepository>();
@@ -130,6 +186,22 @@ try
         })
         .AddJwtBearer(options =>
         {
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var requestPath = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) &&
+                        requestPath.StartsWithSegments("/hubs/farms"))
+                    {
+                        context.Token = accessToken;
+                    }
+
+                    return Task.CompletedTask;
+                }
+            };
+
             options.TokenValidationParameters =
                 new TokenValidationParameters
                 {
@@ -256,6 +328,8 @@ try
     // 14. AUTHENTICATION
     // ========================================
 
+    app.UseCors("Frontend");
+
     app.UseAuthentication();
 
     // ========================================
@@ -269,6 +343,7 @@ try
     // ========================================
 
     app.MapControllers();
+    app.MapHub<WebApplication1.Hubs.FarmHub>("/hubs/farms");
 
     // ========================================
     // 17. APPLICATION START
