@@ -128,6 +128,7 @@ public class AlertRulesController : ControllerBase
             SensorMetrics.Temperature => (-50m, 80m),
             SensorMetrics.AirHumidity or SensorMetrics.SoilMoisture => (0m, 100m),
             SensorMetrics.PH => (0m, 14m),
+            SensorMetrics.LightLux => (0m, 100000m),
             _ => (decimal.MinValue, decimal.MaxValue)
         };
         if ((lower.HasValue && (lower < range.Item1 || lower > range.Item2)) ||

@@ -17,3 +17,4 @@ logs/
 .env.*
 !.env.example
 appsettings.Development.json
+Firmware/SmartFarmESP32/secrets.h

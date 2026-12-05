@@ -54,7 +54,11 @@ public class SensorMaintenanceService : ISensorMaintenanceService
                 PHCount = g.Count(r => r.PH.HasValue),
                 PHAverage = g.Average(r => r.PH),
                 PHMinimum = g.Min(r => r.PH),
-                PHMaximum = g.Max(r => r.PH)
+                PHMaximum = g.Max(r => r.PH),
+                LightLuxCount = g.Count(r => r.LightLux.HasValue),
+                LightLuxAverage = g.Average(r => r.LightLux),
+                LightLuxMinimum = g.Min(r => r.LightLux),
+                LightLuxMaximum = g.Max(r => r.LightLux)
             })
             .ToListAsync(cancellationToken);
 
@@ -78,7 +82,11 @@ public class SensorMaintenanceService : ISensorMaintenanceService
             PHCount = b.PHCount,
             PHAverage = b.PHAverage,
             PHMinimum = b.PHMinimum,
-            PHMaximum = b.PHMaximum
+            PHMaximum = b.PHMaximum,
+            LightLuxCount = b.LightLuxCount,
+            LightLuxAverage = b.LightLuxAverage,
+            LightLuxMinimum = b.LightLuxMinimum,
+            LightLuxMaximum = b.LightLuxMaximum
         }));
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -113,6 +121,10 @@ public class SensorMaintenanceService : ISensorMaintenanceService
         public decimal? PHAverage { get; set; }
         public decimal? PHMinimum { get; set; }
         public decimal? PHMaximum { get; set; }
+        public int LightLuxCount { get; set; }
+        public decimal? LightLuxAverage { get; set; }
+        public decimal? LightLuxMinimum { get; set; }
+        public decimal? LightLuxMaximum { get; set; }
     }
 }
 

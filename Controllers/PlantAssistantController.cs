@@ -152,7 +152,8 @@ public sealed class PlantAssistantController : ControllerBase
                                             reading.TemperatureC,
                                             reading.AirHumidityPercent,
                                             reading.SoilMoisturePercent,
-                                            reading.PH
+                                            reading.PH,
+                                            reading.LightLux
                                         }).ToListAsync(cancellationToken);
             }
 

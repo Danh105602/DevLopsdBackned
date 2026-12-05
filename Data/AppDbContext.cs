@@ -28,6 +28,9 @@ namespace WebApplication1.Data
         public DbSet<Planting> Plantings { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<Harvest> Harvests { get; set; }
+        public DbSet<FarmExpense> FarmExpenses { get; set; }
+        public DbSet<FarmRevenue> FarmRevenues { get; set; }
+        public DbSet<YieldPrediction> YieldPredictions { get; set; }
         public DbSet<CareSchedule> CareSchedules { get; set; }
         public DbSet<PestIncident> PestIncidents { get; set; }
         public DbSet<PestTreatment> PestTreatments { get; set; }
@@ -101,6 +104,39 @@ namespace WebApplication1.Data
                     .OnDelete(DeleteBehavior.Cascade);
 
                 entity.HasIndex(h => h.PlantingId);
+            });
+
+            modelBuilder.Entity<FarmExpense>(entity =>
+            {
+                entity.Property(x => x.Amount).HasPrecision(18, 2);
+                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.HasIndex(x => new { x.FarmId, x.ExpenseDate });
+                entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Planting).WithMany().HasForeignKey(x => x.PlantingId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<FarmRevenue>(entity =>
+            {
+                entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
+                entity.Property(x => x.UnitPricePerKg).HasPrecision(18, 2);
+                entity.Property(x => x.Amount).HasPrecision(18, 2);
+                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.HasIndex(x => new { x.FarmId, x.RevenueDate });
+                entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Planting).WithMany().HasForeignKey(x => x.PlantingId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Harvest).WithMany().HasForeignKey(x => x.HarvestId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<YieldPrediction>(entity =>
+            {
+                entity.Property(x => x.AreaHectares).HasPrecision(18, 3);
+                entity.Property(x => x.PredictedQuantityKg).HasPrecision(18, 2);
+                entity.Property(x => x.HistoricalYieldKgPerHectare).HasPrecision(18, 2);
+                entity.Property(x => x.GeneratedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.FeaturesJson).IsRequired();
+                entity.HasIndex(x => new { x.FarmId, x.GeneratedAtUtc });
+                entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(x => x.Planting).WithMany().HasForeignKey(x => x.PlantingId).OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<CareSchedule>(entity =>
@@ -341,7 +377,7 @@ namespace WebApplication1.Data
             // ChangeTracker.Entries() tự gọi DetectChanges
             foreach (var entry in ChangeTracker.Entries().ToList())
             {
-                if (entry.Entity is not (Farm or Field or Crop or Planting or Harvest or CareSchedule or PestIncident or PestTreatment or PestInspection or PestIncidentAttachment or SensorDevice or AlertRule or Alert))
+                if (entry.Entity is not (Farm or Field or Crop or Planting or Harvest or FarmExpense or FarmRevenue or YieldPrediction or CareSchedule or PestIncident or PestTreatment or PestInspection or PestIncidentAttachment or SensorDevice or AlertRule or Alert))
                     continue;
 
                 if (entry.State is not (EntityState.Added
@@ -417,6 +453,9 @@ namespace WebApplication1.Data
             Crop crop => crop.Id,
             Planting planting => planting.Id,
             Harvest harvest => harvest.Id,
+            FarmExpense expense => expense.Id,
+            FarmRevenue revenue => revenue.Id,
+            YieldPrediction prediction => prediction.Id,
             CareSchedule careSchedule => careSchedule.Id,
             PestIncident pestIncident => pestIncident.Id,
             PestTreatment pestTreatment => pestTreatment.Id,

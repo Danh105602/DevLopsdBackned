@@ -27,5 +27,10 @@ public class SensorReadingAggregate
     public decimal? PHMinimum { get; set; }
     public decimal? PHMaximum { get; set; }
 
+    public int LightLuxCount { get; set; }
+    public decimal? LightLuxAverage { get; set; }
+    public decimal? LightLuxMinimum { get; set; }
+    public decimal? LightLuxMaximum { get; set; }
+
     public SensorDevice? SensorDevice { get; set; }
 }

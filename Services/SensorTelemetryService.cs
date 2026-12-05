@@ -19,18 +19,20 @@ public class SensorTelemetryService : ISensorTelemetryService
     private readonly AppDbContext _context;
     private readonly IAlertService _alerts;
     private readonly SensorRealtimePublisher _publisher;
+    private readonly IIrrigationService _irrigation;
 
-    public SensorTelemetryService(AppDbContext context, IAlertService alerts, SensorRealtimePublisher publisher)
+    public SensorTelemetryService(AppDbContext context, IAlertService alerts, SensorRealtimePublisher publisher, IIrrigationService irrigation)
     {
         _context = context;
         _alerts = alerts;
         _publisher = publisher;
+        _irrigation = irrigation;
     }
 
     public async Task<SensorIngestResult> IngestAsync(SensorDevice device, SensorReadingIngestDto input)
     {
         if (input.TemperatureC == null && input.AirHumidityPercent == null &&
-            input.SoilMoisturePercent == null && input.PH == null)
+            input.SoilMoisturePercent == null && input.PH == null && input.LightLux == null)
             throw new ArgumentException("At least one sensor value is required.");
 
         var now = DateTime.UtcNow;
@@ -60,7 +62,8 @@ public class SensorTelemetryService : ISensorTelemetryService
             TemperatureC = input.TemperatureC,
             AirHumidityPercent = input.AirHumidityPercent,
             SoilMoisturePercent = input.SoilMoisturePercent,
-            PH = input.PH
+            PH = input.PH,
+            LightLux = input.LightLux
         };
         _context.SensorReadings.Add(reading);
         try
@@ -77,6 +80,7 @@ public class SensorTelemetryService : ISensorTelemetryService
         }
 
         var emittedAlerts = await _alerts.EvaluateReadingAsync(device, reading);
+        await _irrigation.EvaluateReadingAsync(device.Id, reading);
         _publisher.QueueReading(device, reading);
         foreach (var alert in emittedAlerts) _publisher.QueueAlert(device, alert);
         return new SensorIngestResult(reading, false, emittedAlerts);
@@ -120,7 +124,11 @@ public class SensorTelemetryService : ISensorTelemetryService
                 PHCount = g.Count(r => r.PH.HasValue),
                 PHAverage = g.Average(r => r.PH),
                 PHMinimum = g.Min(r => r.PH),
-                PHMaximum = g.Max(r => r.PH)
+                PHMaximum = g.Max(r => r.PH),
+                LightLuxCount = g.Count(r => r.LightLux.HasValue),
+                LightLuxAverage = g.Average(r => r.LightLux),
+                LightLuxMinimum = g.Min(r => r.LightLux),
+                LightLuxMaximum = g.Max(r => r.LightLux)
             })
             .ToListAsync();
         foreach (var part in rawParts) Add(combined, part);
@@ -159,7 +167,12 @@ public class SensorTelemetryService : ISensorTelemetryService
                 PHAverage = g.Sum(a => a.PHCount) == 0 ? null :
                     g.Sum(a => a.PHAverage * a.PHCount) / g.Sum(a => a.PHCount),
                 PHMinimum = g.Min(a => a.PHMinimum),
-                PHMaximum = g.Max(a => a.PHMaximum)
+                PHMaximum = g.Max(a => a.PHMaximum),
+                LightLuxCount = g.Sum(a => a.LightLuxCount),
+                LightLuxAverage = g.Sum(a => a.LightLuxCount) == 0 ? null :
+                    g.Sum(a => a.LightLuxAverage * a.LightLuxCount) / g.Sum(a => a.LightLuxCount),
+                LightLuxMinimum = g.Min(a => a.LightLuxMinimum),
+                LightLuxMaximum = g.Max(a => a.LightLuxMaximum)
             })
             .ToListAsync();
         foreach (var part in archiveParts) Add(combined, part);
@@ -176,6 +189,7 @@ public class SensorTelemetryService : ISensorTelemetryService
         acc.AirHumidity.Add(part.AirHumidityCount, part.AirHumidityAverage, part.AirHumidityMinimum, part.AirHumidityMaximum);
         acc.SoilMoisture.Add(part.SoilMoistureCount, part.SoilMoistureAverage, part.SoilMoistureMinimum, part.SoilMoistureMaximum);
         acc.PH.Add(part.PHCount, part.PHAverage, part.PHMinimum, part.PHMaximum);
+        acc.LightLux.Add(part.LightLuxCount, part.LightLuxAverage, part.LightLuxMinimum, part.LightLuxMaximum);
     }
 
     private sealed class HistoryPart
@@ -201,6 +215,10 @@ public class SensorTelemetryService : ISensorTelemetryService
         public decimal? PHAverage { get; set; }
         public decimal? PHMinimum { get; set; }
         public decimal? PHMaximum { get; set; }
+        public int LightLuxCount { get; set; }
+        public decimal? LightLuxAverage { get; set; }
+        public decimal? LightLuxMinimum { get; set; }
+        public decimal? LightLuxMaximum { get; set; }
     }
 
     private sealed class MetricAccumulator
@@ -228,6 +246,7 @@ public class SensorTelemetryService : ISensorTelemetryService
         public MetricAccumulator AirHumidity { get; } = new();
         public MetricAccumulator SoilMoisture { get; } = new();
         public MetricAccumulator PH { get; } = new();
+        public MetricAccumulator LightLux { get; } = new();
 
         public SensorHistoryPointDto ToDto(DateTime localBucket)
         {
@@ -247,7 +266,10 @@ public class SensorTelemetryService : ISensorTelemetryService
                 SoilMoistureMaximum = SoilMoisture.Maximum,
                 PHAverage = PH.Average,
                 PHMinimum = PH.Minimum,
-                PHMaximum = PH.Maximum
+                PHMaximum = PH.Maximum,
+                LightLuxAverage = LightLux.Average,
+                LightLuxMinimum = LightLux.Minimum,
+                LightLuxMaximum = LightLux.Maximum
             };
         }
     }

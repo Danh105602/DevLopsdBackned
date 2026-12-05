@@ -24,6 +24,7 @@ while ($true) {
         temperatureC = [Math]::Round((Get-Random -Minimum 180 -Maximum 360) / 10.0, 1)
         airHumidityPercent = [Math]::Round((Get-Random -Minimum 350 -Maximum 851) / 10.0, 1)
         soilMoisturePercent = [Math]::Round((Get-Random -Minimum 200 -Maximum 701) / 10.0, 1)
+        lightLux = Get-Random -Minimum 100 -Maximum 30001
     } | ConvertTo-Json -Compress
 
     try {

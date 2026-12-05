@@ -16,6 +16,7 @@ public class SensorReading
     public decimal? AirHumidityPercent { get; set; }
     public decimal? SoilMoisturePercent { get; set; }
     public decimal? PH { get; set; }
+    public decimal? LightLux { get; set; }
 
     public SensorDevice? SensorDevice { get; set; }
 }

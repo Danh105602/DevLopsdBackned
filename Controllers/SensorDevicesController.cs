@@ -15,11 +15,13 @@ public class SensorDevicesController : ControllerBase
 {
     private readonly ISensorDeviceService _devices;
     private readonly IOwnershipService _ownership;
+    private readonly IIrrigationService _irrigation;
 
-    public SensorDevicesController(ISensorDeviceService devices, IOwnershipService ownership)
+    public SensorDevicesController(ISensorDeviceService devices, IOwnershipService ownership, IIrrigationService irrigation)
     {
         _devices = devices;
         _ownership = ownership;
+        _irrigation = irrigation;
     }
 
     [HttpGet]
@@ -93,6 +95,51 @@ public class SensorDevicesController : ControllerBase
         return device == null ? NotFound() : Ok(new { message = "Device deactivated; telemetry history was retained." });
     }
 
+    [HttpPut("{id:int}/irrigation")]
+    [Authorize(Policy = Permissions.SensorIrrigationControl)]
+    public async Task<IActionResult> UpdateIrrigation(int id, [FromBody] IrrigationSettingsDto dto)
+    {
+        var device = await _devices.GetByIdAsync(id);
+        if (device == null) return NotFound();
+        if (!await CanAccessField(device.FieldId)) return Forbid();
+        if (!IrrigationModes.IsValid(dto.Mode)) return BadRequest(new { message = "Mode must be Manual, Automatic, or Smart." });
+        var updated = await _irrigation.UpdateSettingsAsync(id, dto.Mode, dto.SoilMoistureStartThresholdPercent, dto.PumpMaxRunSeconds, dto.PumpCooldownSeconds);
+        return updated == null ? NotFound() : Ok(Map(updated));
+    }
+
+    [HttpPut("{id:int}/pump")]
+    [Authorize(Policy = Permissions.SensorIrrigationControl)]
+    public async Task<IActionResult> SetPump(int id, [FromBody] bool on)
+    {
+        var device = await _devices.GetByIdAsync(id);
+        if (device == null) return NotFound();
+        if (!await CanAccessField(device.FieldId)) return Forbid();
+        var result = await _irrigation.SetManualPumpAsync(id, on);
+        return result.Error != null ? Conflict(new { message = result.Error }) : Ok(Map(result.Device!));
+    }
+
+    [HttpPost("{id:int}/pump/emergency-stop")]
+    [Authorize(Policy = Permissions.SensorIrrigationControl)]
+    public async Task<IActionResult> EmergencyStop(int id)
+    {
+        var device = await _devices.GetByIdAsync(id);
+        if (device == null) return NotFound();
+        if (!await CanAccessField(device.FieldId)) return Forbid();
+        var updated = await _irrigation.EmergencyStopAsync(id);
+        return updated == null ? NotFound() : Ok(Map(updated));
+    }
+
+    [HttpPost("{id:int}/pump/reset-emergency-stop")]
+    [Authorize(Policy = Permissions.SensorIrrigationControl)]
+    public async Task<IActionResult> ResetEmergencyStop(int id)
+    {
+        var device = await _devices.GetByIdAsync(id);
+        if (device == null) return NotFound();
+        if (!await CanAccessField(device.FieldId)) return Forbid();
+        var updated = await _irrigation.ResetEmergencyStopAsync(id);
+        return updated == null ? NotFound() : Ok(Map(updated));
+    }
+
     private async Task<bool> CanAccessField(int fieldId)
     {
         if (User.IsInRole("Admin")) return true;
@@ -111,7 +158,17 @@ public class SensorDevicesController : ControllerBase
         IsActive = device.IsActive,
         CreatedAt = device.CreatedAt,
         LastSeenAt = device.LastSeenAt,
-        RevokedAt = device.RevokedAt
+        RevokedAt = device.RevokedAt,
+        IrrigationMode = device.IrrigationMode,
+        PumpDesiredOn = device.PumpDesiredOn,
+        PumpEmergencyStopped = device.PumpEmergencyStopped,
+        SoilMoistureStartThresholdPercent = device.SoilMoistureStartThresholdPercent,
+        PumpMaxRunSeconds = device.PumpMaxRunSeconds,
+        PumpCooldownSeconds = device.PumpCooldownSeconds,
+        PumpStartedAtUtc = device.PumpStartedAtUtc,
+        PumpNextAllowedAtUtc = device.PumpNextAllowedAtUtc,
+        PumpStateChangedAtUtc = device.PumpStateChangedAtUtc,
+        PumpLastReason = device.PumpLastReason
     };
 
     private static ProvisionedSensorDeviceDto MapProvisioned(SensorDevice device, string key) => new()
@@ -124,6 +181,16 @@ public class SensorDevicesController : ControllerBase
         CreatedAt = device.CreatedAt,
         LastSeenAt = device.LastSeenAt,
         RevokedAt = device.RevokedAt,
+        IrrigationMode = device.IrrigationMode,
+        PumpDesiredOn = device.PumpDesiredOn,
+        PumpEmergencyStopped = device.PumpEmergencyStopped,
+        SoilMoistureStartThresholdPercent = device.SoilMoistureStartThresholdPercent,
+        PumpMaxRunSeconds = device.PumpMaxRunSeconds,
+        PumpCooldownSeconds = device.PumpCooldownSeconds,
+        PumpStartedAtUtc = device.PumpStartedAtUtc,
+        PumpNextAllowedAtUtc = device.PumpNextAllowedAtUtc,
+        PumpStateChangedAtUtc = device.PumpStateChangedAtUtc,
+        PumpLastReason = device.PumpLastReason,
         ApiKey = key
     };
 }

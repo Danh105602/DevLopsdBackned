@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Activity, Bell, ChevronDown, CircleHelp, CloudSun, Command, LayoutDashboard, Leaf, LogOut, Menu, Search, Settings2, Sprout, Tractor, Users, Wheat, X, UserRound, ShieldCheck, MessageCircle } from 'lucide-react'
+import { Activity, TrendingUp, Bell, ChevronDown, CircleHelp, CloudSun, Command, LayoutDashboard, Leaf, LogOut, Menu, Search, Settings2, Sprout, Tractor, Users, Wheat, X, UserRound, ShieldCheck, MessageCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 
@@ -11,6 +11,7 @@ const links = [
   { label: 'Cây trồng', to: '/crops', icon: Sprout, permission: 'Crop.Read', group: 'Workspace' },
   { label: 'Vụ mùa', to: '/plantings', icon: Wheat, permission: 'Planting.Read', group: 'Workspace' },
   { label: 'Thu hoạch', to: '/harvests', icon: Wheat, permission: 'Harvest.Read', group: 'Operations' },
+  { label: 'Tài chính & dự báo', to: '/finance', icon: TrendingUp, permission: 'Finance.Read', group: 'Operations' },
   { label: 'Lịch chăm sóc', to: '/care', icon: CloudSun, permission: 'CareSchedule.Read', group: 'Operations' },
   { label: 'Sâu bệnh', to: '/pests', icon: Activity, permission: 'PestIncident.Read', group: 'Operations' },
   { label: 'Thiết bị IoT', to: '/sensors', icon: Activity, permission: 'SensorDevice.Read', group: 'Monitoring' },

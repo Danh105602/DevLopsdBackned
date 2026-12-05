@@ -134,6 +134,7 @@ try
     // IOT
     builder.Services.AddScoped<ISensorDeviceService, SensorDeviceService>();
     builder.Services.AddScoped<ISensorTelemetryService, SensorTelemetryService>();
+    builder.Services.AddScoped<IIrrigationService, IrrigationService>();
     builder.Services.AddScoped<IAlertService, AlertService>();
     builder.Services.AddScoped<ISensorMaintenanceService, SensorMaintenanceService>();
     builder.Services.AddSingleton<SensorDeviceRateLimiter>();
@@ -142,6 +143,7 @@ try
         provider => provider.GetRequiredService<SensorRealtimePublisher>());
     builder.Services.AddHostedService<SensorRetentionWorker>();
     builder.Services.AddHostedService<SensorOfflineAlertWorker>();
+    builder.Services.AddHostedService<IrrigationSafetyWorker>();
     builder.Services.AddSignalR();
 
     // FILE

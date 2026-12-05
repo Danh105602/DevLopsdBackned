@@ -719,6 +719,11 @@ namespace WebApplication1.Migrations
                     b.Property<int>("FieldId")
                         .HasColumnType("int");
 
+                    b.Property<string>("IrrigationMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -729,6 +734,34 @@ namespace WebApplication1.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PumpCooldownSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PumpDesiredOn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("PumpEmergencyStopped")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("PumpNextAllowedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PumpLastReason")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<int>("PumpMaxRunSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PumpStartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PumpStateChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("SoilMoistureStartThresholdPercent")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("datetime2");
@@ -766,6 +799,9 @@ namespace WebApplication1.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<decimal?>("PH")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("LightLux")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime>("ReceivedAtUtc")
@@ -823,6 +859,18 @@ namespace WebApplication1.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal?>("PHMinimum")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("LightLuxAverage")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("LightLuxCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LightLuxMaximum")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("LightLuxMinimum")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<int>("ReadingCount")
@@ -1214,6 +1262,87 @@ namespace WebApplication1.Migrations
             modelBuilder.Entity("WebApplication1.Models.User", b =>
                 {
                     b.Navigation("Farms");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.FarmExpense", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Category").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<DateTime>("CreatedAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("GETUTCDATE()");
+                    b.Property<string>("Description").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<DateTime>("ExpenseDate").HasColumnType("datetime2");
+                    b.Property<int>("FarmId").HasColumnType("int");
+                    b.Property<int?>("PlantingId").HasColumnType("int");
+                    b.Property<string>("Notes").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.HasKey("Id");
+                    b.HasIndex("PlantingId");
+                    b.HasIndex("FarmId", "ExpenseDate");
+                    b.ToTable("FarmExpenses");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.FarmRevenue", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<DateTime>("CreatedAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("GETUTCDATE()");
+                    b.Property<string>("Description").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<int>("FarmId").HasColumnType("int");
+                    b.Property<int?>("HarvestId").HasColumnType("int");
+                    b.Property<string>("Notes").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<int?>("PlantingId").HasColumnType("int");
+                    b.Property<decimal>("QuantityKg").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
+                    b.Property<DateTime>("RevenueDate").HasColumnType("datetime2");
+                    b.Property<decimal>("UnitPricePerKg").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.HasKey("Id");
+                    b.HasIndex("HarvestId");
+                    b.HasIndex("PlantingId");
+                    b.HasIndex("FarmId", "RevenueDate");
+                    b.ToTable("FarmRevenues");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.YieldPrediction", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("int");
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    b.Property<decimal>("AreaHectares").HasPrecision(18, 3).HasColumnType("decimal(18,3)");
+                    b.Property<string>("FeaturesJson").IsRequired().HasColumnType("nvarchar(max)");
+                    b.Property<int>("FarmId").HasColumnType("int");
+                    b.Property<DateTime>("GeneratedAtUtc").ValueGeneratedOnAdd().HasColumnType("datetime2").HasDefaultValueSql("GETUTCDATE()");
+                    b.Property<decimal?>("HistoricalYieldKgPerHectare").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Method").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<int>("PlantingId").HasColumnType("int");
+                    b.Property<decimal?>("PredictedQuantityKg").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<int>("TrainingSeasonCount").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasIndex("PlantingId");
+                    b.HasIndex("FarmId", "GeneratedAtUtc");
+                    b.ToTable("YieldPredictions");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.FarmExpense", b =>
+                {
+                    b.HasOne("WebApplication1.Models.Farm", "Farm").WithMany().HasForeignKey("FarmId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("WebApplication1.Models.Planting", "Planting").WithMany().HasForeignKey("PlantingId").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Farm"); b.Navigation("Planting");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.FarmRevenue", b =>
+                {
+                    b.HasOne("WebApplication1.Models.Farm", "Farm").WithMany().HasForeignKey("FarmId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("WebApplication1.Models.Harvest", "Harvest").WithMany().HasForeignKey("HarvestId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("WebApplication1.Models.Planting", "Planting").WithMany().HasForeignKey("PlantingId").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Farm"); b.Navigation("Harvest"); b.Navigation("Planting");
+                });
+
+            modelBuilder.Entity("WebApplication1.Models.YieldPrediction", b =>
+                {
+                    b.HasOne("WebApplication1.Models.Farm", "Farm").WithMany().HasForeignKey("FarmId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("WebApplication1.Models.Planting", "Planting").WithMany().HasForeignKey("PlantingId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Farm"); b.Navigation("Planting");
                 });
 #pragma warning restore 612, 618
         }

@@ -8,9 +8,10 @@ public static class SensorMetrics
     public const string AirHumidity = "AirHumidity";
     public const string SoilMoisture = "SoilMoisture";
     public const string PH = "PH";
+    public const string LightLux = "LightLux";
     public const string DeviceOffline = "DeviceOffline";
 
-    public static bool IsValid(string? value) => value is Temperature or AirHumidity or SoilMoisture or PH or DeviceOffline;
+    public static bool IsValid(string? value) => value is Temperature or AirHumidity or SoilMoisture or PH or LightLux or DeviceOffline;
 }
 
 public static class AlertSeverities

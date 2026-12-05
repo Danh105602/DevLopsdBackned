@@ -33,6 +33,12 @@ namespace WebApplication1.Authorization
         public const string HarvestUpdate = "Harvest.Update";
         public const string HarvestDelete = "Harvest.Delete";
 
+        // FINANCE AND YIELD
+        public const string FinanceRead = "Finance.Read";
+        public const string FinanceWrite = "Finance.Write";
+        public const string YieldPredictionRead = "YieldPrediction.Read";
+        public const string YieldPredictionGenerate = "YieldPrediction.Generate";
+
         // CARE SCHEDULE
         public const string CareScheduleRead = "CareSchedule.Read";
         public const string CareScheduleCreate = "CareSchedule.Create";
@@ -54,6 +60,7 @@ namespace WebApplication1.Authorization
         public const string SensorDeviceUpdate = "SensorDevice.Update";
         public const string SensorDeviceDelete = "SensorDevice.Delete";
         public const string SensorReadingRead = "SensorReading.Read";
+        public const string SensorIrrigationControl = "SensorIrrigation.Control";
         public const string AlertRuleRead = "AlertRule.Read";
         public const string AlertRuleCreate = "AlertRule.Create";
         public const string AlertRuleUpdate = "AlertRule.Update";
@@ -75,11 +82,13 @@ namespace WebApplication1.Authorization
             CropRead, CropCreate, CropUpdate, CropDelete,
             PlantingRead, PlantingCreate, PlantingUpdate, PlantingDelete,
             HarvestRead, HarvestCreate, HarvestUpdate, HarvestDelete,
+            FinanceRead, FinanceWrite, YieldPredictionRead, YieldPredictionGenerate,
             CareScheduleRead, CareScheduleCreate, CareScheduleUpdate, CareScheduleDelete,
             PestIncidentRead, PestIncidentCreate, PestIncidentUpdate, PestIncidentDelete,
             DashboardRead,
             SensorDeviceRead, SensorDeviceCreate, SensorDeviceUpdate, SensorDeviceDelete,
             SensorReadingRead,
+            SensorIrrigationControl,
             AlertRuleRead, AlertRuleCreate, AlertRuleUpdate, AlertRuleDelete,
             AlertRead, AlertUpdate, AlertDelete,
             UserRead, UserCreate, UserUpdate, UserDelete
@@ -116,6 +125,10 @@ namespace WebApplication1.Authorization
                     Permissions.HarvestRead,
                     Permissions.HarvestCreate,
                     Permissions.HarvestUpdate,
+                    Permissions.FinanceRead,
+                    Permissions.FinanceWrite,
+                    Permissions.YieldPredictionRead,
+                    Permissions.YieldPredictionGenerate,
                     Permissions.CareScheduleRead,
                     Permissions.CareScheduleCreate,
                     Permissions.CareScheduleUpdate,
@@ -126,6 +139,7 @@ namespace WebApplication1.Authorization
                     Permissions.DashboardRead,
                     Permissions.SensorDeviceRead,
                     Permissions.SensorReadingRead,
+                    Permissions.SensorIrrigationControl,
                     Permissions.AlertRuleRead,
                     Permissions.AlertRuleCreate,
                     Permissions.AlertRuleUpdate,

@@ -32,7 +32,8 @@ public class SensorRealtimePublisher : BackgroundService
             reading.TemperatureC,
             reading.AirHumidityPercent,
             reading.SoilMoisturePercent,
-            reading.PH
+            reading.PH,
+            reading.LightLux
         }));
     }
 
@@ -55,6 +56,25 @@ public class SensorRealtimePublisher : BackgroundService
         }));
     }
 
+    public void QueuePumpState(SensorDevice device)
+    {
+        if (device.Field == null) return;
+        _queue.Enqueue(new Event(device.Field.FarmId, "PumpStates", device.Id, device.Id, new
+        {
+            SensorDeviceId = device.Id,
+            device.PumpDesiredOn,
+            device.PumpEmergencyStopped,
+            device.IrrigationMode,
+            device.SoilMoistureStartThresholdPercent,
+            device.PumpMaxRunSeconds,
+            device.PumpCooldownSeconds,
+            device.PumpStartedAtUtc,
+            device.PumpNextAllowedAtUtc,
+            device.PumpStateChangedAtUtc,
+            device.PumpLastReason
+        }));
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
@@ -67,7 +87,7 @@ public class SensorRealtimePublisher : BackgroundService
                 foreach (var namedBatch in farmBatch.GroupBy(e => e.Name))
                 {
                     var latest = namedBatch
-                        .GroupBy(e => namedBatch.Key == "SensorReadings" ? e.DeviceId : (int)e.Key)
+                        .GroupBy(e => namedBatch.Key is "SensorReadings" or "PumpStates" ? e.DeviceId : (int)e.Key)
                         .Select(g => g.Last().Payload)
                         .ToList();
                     try

@@ -218,3 +218,28 @@ html[data-theme="dark"] .farm-map { border-color: #354338; background: #303a30; 
 @media (max-width: 900px) { .weather-forecast-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 @media (max-width: 640px) { .weather-toolbar { align-items: stretch; flex-direction: column; }.weather-toolbar label { min-width: 0; }.weather-location { padding-bottom: 0; }.weather-hero { grid-template-columns: 1fr; gap: 17px; padding: 17px; }.weather-now strong { font-size: 49px; }.weather-forecast-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }.weather-advisory-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .farm-map-wrap { grid-template-columns: 1fr; }.farm-map { height: 250px; }.farm-map-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }.farm-map-coordinates>span,.farm-map-coordinates>small { grid-column: 1 / -1; } }
+
+/* Finance screen typography: use a system font with full Vietnamese glyph coverage. */
+.finance-page { color: #29362c; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; line-height: 1.55; }
+.finance-page .page-heading h1 { font: 650 28px/1.25 "Segoe UI", Arial, sans-serif; letter-spacing: 0; }
+.finance-page .page-heading p { max-width: 780px; font-size: 14px; line-height: 1.6; }
+.finance-page .eyebrow,.finance-page .panel-kicker { font-family: "Segoe UI", Arial, sans-serif; font-size: 11px; letter-spacing: .08em; }
+.finance-page .panel { margin-bottom: 16px; padding: 20px 22px; }
+.finance-page .panel-heading h3 { font: 600 18px/1.35 "Segoe UI", Arial, sans-serif; letter-spacing: 0; }
+.finance-page .panel p { color: #667368; font-size: 13px; line-height: 1.65; }
+.finance-page .stats-grid .panel { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 7px; }
+.finance-page .stats-grid .panel>span { color: #738074; font-size: 13px; }
+.finance-page .stats-grid .panel>strong { color: #344b39; font: 650 21px/1.3 "Segoe UI", Arial, sans-serif; overflow-wrap: anywhere; }
+.finance-page .form-field { color: #526153; font-size: 12px; }
+.finance-page .form-field input,.finance-page .form-field select,.finance-page .form-field textarea { font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; }
+.finance-page .resource-table { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; }
+.finance-page .resource-table th { font-size: 11px; letter-spacing: .03em; }
+.finance-page .resource-table td { line-height: 1.5; }
+.finance-page .button { font-family: "Segoe UI", Arial, sans-serif; font-size: 12px; }
+.finance-page .notice { font-family: "Segoe UI", Arial, sans-serif; font-size: 13px; line-height: 1.6; }
+.finance-page .device-actions { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .finance-page .panel { padding: 16px 14px; }
+  .finance-page .stats-grid .panel>strong { font-size: 17px; }
+  .finance-page .resource-table { min-width: 650px; }
+}

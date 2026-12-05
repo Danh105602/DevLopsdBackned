@@ -242,6 +242,7 @@ public class AlertService : IAlertService
             SensorMetrics.AirHumidity => ordered.Where(r => r.AirHumidityPercent.HasValue).Select(r => r.AirHumidityPercent),
             SensorMetrics.SoilMoisture => ordered.Where(r => r.SoilMoisturePercent.HasValue).Select(r => r.SoilMoisturePercent),
             SensorMetrics.PH => ordered.Where(r => r.PH.HasValue).Select(r => r.PH),
+            SensorMetrics.LightLux => ordered.Where(r => r.LightLux.HasValue).Select(r => r.LightLux),
             _ => ordered.Where(_ => false).Select(_ => (decimal?)null)
         };
 

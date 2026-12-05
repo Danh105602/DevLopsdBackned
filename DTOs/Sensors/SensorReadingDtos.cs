@@ -24,6 +24,9 @@ public class SensorReadingIngestDto
 
     [Range(typeof(decimal), "0", "14")]
     public decimal? PH { get; set; }
+
+    [Range(typeof(decimal), "0", "100000")]
+    public decimal? LightLux { get; set; }
 }
 
 public class SensorReadingReceivedDto
@@ -48,4 +51,7 @@ public class SensorHistoryPointDto
     public decimal? PHAverage { get; set; }
     public decimal? PHMinimum { get; set; }
     public decimal? PHMaximum { get; set; }
+    public decimal? LightLuxAverage { get; set; }
+    public decimal? LightLuxMinimum { get; set; }
+    public decimal? LightLuxMaximum { get; set; }
 }
