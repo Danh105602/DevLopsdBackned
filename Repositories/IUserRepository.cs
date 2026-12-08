@@ -27,5 +27,11 @@ namespace WebApplication1.Repositories
         Task<RefreshToken?> GetRefreshTokenByHashAsync(string tokenHash);
 
         Task UpdateRefreshTokenAsync(RefreshToken refreshToken);
+
+        Task<List<RefreshToken>> GetRefreshTokensByUserIdAsync(int userId);
+
+        Task<RefreshToken?> GetRefreshTokenByIdAsync(int tokenId, int userId);
+
+        Task<int> RevokeAllRefreshTokensAsync(int userId);
     }
 }

@@ -355,5 +355,60 @@ namespace WebApplication1.Services
                 IsActive = user.IsActive
             };
         }
+
+        public async Task<(bool Success, string Message)> ChangePasswordAsync(int userId, ChangePasswordRequest dto)
+        {
+            var user = await _repository.GetByIdAsync(userId);
+            if (user == null)
+                return (false, "Không tìm thấy tài khoản.");
+
+            using (var verifyHmac = new HMACSHA512(user.PasswordSalt))
+            {
+                var computed = verifyHmac.ComputeHash(Encoding.UTF8.GetBytes(dto.CurrentPassword));
+                if (!computed.SequenceEqual(user.PasswordHash))
+                    return (false, "Mật khẩu hiện tại không đúng.");
+            }
+
+            using var newHmac = new HMACSHA512();
+            user.PasswordHash = newHmac.ComputeHash(Encoding.UTF8.GetBytes(dto.NewPassword));
+            user.PasswordSalt = newHmac.Key;
+            await _repository.UpdateAsync(user);
+
+            if (dto.RevokeOtherSessions)
+            {
+                await _repository.RevokeAllRefreshTokensAsync(userId);
+            }
+
+            return (true, "Đổi mật khẩu thành công.");
+        }
+
+        public async Task<List<UserSessionDto>> GetSessionsAsync(int userId)
+        {
+            var now = DateTime.UtcNow;
+            var tokens = await _repository.GetRefreshTokensByUserIdAsync(userId);
+            return tokens.Select(t => new UserSessionDto
+            {
+                Id = t.Id,
+                CreatedAt = t.CreatedAt,
+                ExpiresAt = t.ExpiresAt,
+                RevokedAt = t.RevokedAt,
+                IsActive = t.RevokedAt == null && t.ExpiresAt > now
+            }).ToList();
+        }
+
+        public async Task<bool> RevokeSessionAsync(int userId, int sessionId)
+        {
+            var token = await _repository.GetRefreshTokenByIdAsync(sessionId, userId);
+            if (token == null) return false;
+            if (token.RevokedAt == null)
+            {
+                token.RevokedAt = DateTime.UtcNow;
+                await _repository.UpdateRefreshTokenAsync(token);
+            }
+            return true;
+        }
+
+        public Task<int> RevokeAllSessionsAsync(int userId) =>
+            _repository.RevokeAllRefreshTokensAsync(userId);
     }
 }

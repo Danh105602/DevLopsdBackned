@@ -131,5 +131,31 @@ namespace WebApplication1.Repositories
                 queryParams.PageSize
             );
         }
+
+        public Task<List<RefreshToken>> GetRefreshTokensByUserIdAsync(int userId)
+        {
+            return _context.RefreshTokens.AsNoTracking()
+                .Where(t => t.UserId == userId)
+                .OrderByDescending(t => t.CreatedAt)
+                .Take(25)
+                .ToListAsync();
+        }
+
+        public Task<RefreshToken?> GetRefreshTokenByIdAsync(int tokenId, int userId)
+        {
+            return _context.RefreshTokens
+                .FirstOrDefaultAsync(t => t.Id == tokenId && t.UserId == userId);
+        }
+
+        public async Task<int> RevokeAllRefreshTokensAsync(int userId)
+        {
+            var now = DateTime.UtcNow;
+            var active = await _context.RefreshTokens
+                .Where(t => t.UserId == userId && t.RevokedAt == null && t.ExpiresAt > now)
+                .ToListAsync();
+            foreach (var token in active) token.RevokedAt = now;
+            if (active.Count > 0) await _context.SaveChangesAsync();
+            return active.Count;
+        }
     }
 }

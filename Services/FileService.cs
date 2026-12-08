@@ -36,6 +36,7 @@ namespace WebApplication1.Services
             {
                 Id = createdFile.Id,
                 FileName = createdFile.FileName,
+                ContentType = createdFile.ContentType,
                 Size = createdFile.Length,
                 UploadedAt = createdFile.UploadedAt
             };
@@ -53,5 +54,20 @@ namespace WebApplication1.Services
                 FileName = file.FileName
             };
         }
+
+        public async Task<List<FileResponseDto>> GetAllAsync()
+        {
+            var files = await _fileRepository.GetAllMetadataAsync();
+            return files.Select(f => new FileResponseDto
+            {
+                Id = f.Id,
+                FileName = f.FileName,
+                ContentType = f.ContentType,
+                Size = f.Length,
+                UploadedAt = f.UploadedAt
+            }).ToList();
+        }
+
+        public Task<bool> DeleteAsync(int id) => _fileRepository.DeleteAsync(id);
     }
 }

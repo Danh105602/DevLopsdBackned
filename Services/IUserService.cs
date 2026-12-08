@@ -22,5 +22,13 @@ namespace WebApplication1.Services
 
         Task<PagedResult<UserResponseDto>> GetAllAsync(
             UserQueryParameters queryParams);
+
+        Task<(bool Success, string Message)> ChangePasswordAsync(int userId, ChangePasswordRequest dto);
+
+        Task<List<UserSessionDto>> GetSessionsAsync(int userId);
+
+        Task<bool> RevokeSessionAsync(int userId, int sessionId);
+
+        Task<int> RevokeAllSessionsAsync(int userId);
     }
 }

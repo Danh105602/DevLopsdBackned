@@ -11,6 +11,7 @@ import {
   Clipboard,
   Cpu,
   Droplets,
+  FileSpreadsheet,
   FlaskConical,
   Pencil,
   Play,
@@ -29,7 +30,7 @@ import {
   X,
 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, errorMessage, getAccessToken } from '../lib/api'
+import { api, downloadBlob, errorMessage, getAccessToken } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { Button, Empty, FieldLabel, Loading, Modal, PageHeading } from '../components/Primitives'
@@ -749,6 +750,20 @@ export function SensorsPage() {
         description={t('Theo dõi số đo thời gian thực, điều khiển tưới an toàn, cấu hình ngưỡng cảnh báo và kết nối thiết bị ESP32.')}
         action={
           <div className="heading-actions">
+            {selected && (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  void downloadBlob(
+                    `/reports/sensors/${selected.id}/export?days=${rangeDays}`,
+                    `SmartFarm_IoT_${selected.deviceCode}.xlsx`,
+                  ).catch(e => setError(errorMessage(e)))
+                }
+              >
+                <FileSpreadsheet size={15} />
+                {tr('Xuất Excel', 'Export Excel')}
+              </Button>
+            )}
             {selected && (
               <Button variant="secondary" onClick={() => openSetupModal(selected)}>
                 <Terminal size={15} />

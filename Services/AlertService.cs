@@ -24,11 +24,13 @@ public class AlertService : IAlertService
 {
     private readonly AppDbContext _context;
     private readonly SensorRealtimePublisher _publisher;
+    private readonly ITelegramNotificationService _telegram;
 
-    public AlertService(AppDbContext context, SensorRealtimePublisher publisher)
+    public AlertService(AppDbContext context, SensorRealtimePublisher publisher, ITelegramNotificationService telegram)
     {
         _context = context;
         _publisher = publisher;
+        _telegram = telegram;
     }
 
     public Task<List<AlertRule>> GetRulesAsync(int? ownerId, int? fieldId)
@@ -157,6 +159,14 @@ public class AlertService : IAlertService
                     _context.Alerts.Add(active);
                     await _context.SaveChangesAsync();
                     emitted.Add(active);
+                    if (rule.Severity == AlertSeverities.Urgent)
+                    {
+                        _ = _telegram.SendAsync(
+                            $"🚨 <b>SmartFarm Cảnh báo khẩn cấp</b>\n" +
+                            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
+                            $"⚠️ {active.Message}\n" +
+                            $"🕒 {now.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
+                    }
                 }
                 else if (now - active.LastNotifiedAtUtc >= TimeSpan.FromMinutes(rule.CooldownMinutes))
                 {
@@ -165,6 +175,14 @@ public class AlertService : IAlertService
                     active.Message = $"{rule.Metric} remains outside its configured range. Latest value: {values[0]}.";
                     await _context.SaveChangesAsync();
                     emitted.Add(active);
+                    if (rule.Severity == AlertSeverities.Urgent)
+                    {
+                        _ = _telegram.SendAsync(
+                            $"🚨 <b>SmartFarm Nhắc lại cảnh báo khẩn cấp</b>\n" +
+                            $"📡 Thiết bị: <b>{device.Name}</b>\n" +
+                            $"⚠️ {active.Message}\n" +
+                            $"🕒 {now.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
+                    }
                 }
             }
             else if (allInside && active != null)
@@ -215,6 +233,11 @@ public class AlertService : IAlertService
                     _context.Alerts.Add(active);
                     await _context.SaveChangesAsync();
                     _publisher.QueueAlert(device, active);
+                    _ = _telegram.SendAsync(
+                        $"📡 <b>SmartFarm Thiết bị mất tín hiệu</b>\n" +
+                        $"🔌 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
+                        $"⚠️ {active.Message}\n" +
+                        $"🕒 {now.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
                 }
                 else if (isOffline && active != null &&
                          now - active.LastNotifiedAtUtc >= TimeSpan.FromMinutes(rule.CooldownMinutes))

@@ -133,6 +133,19 @@ try
         client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartAgriculture/1.0 (+https://smartfarm-app-jchc.onrender.com)");
     });
 
+    builder.Services.Configure<TelegramOptions>(options =>
+    {
+        builder.Configuration.GetSection(TelegramOptions.SectionName).Bind(options);
+        if (string.IsNullOrWhiteSpace(options.BotToken))
+            options.BotToken = builder.Configuration["TELEGRAM_BOT_TOKEN"];
+        if (string.IsNullOrWhiteSpace(options.ChatId))
+            options.ChatId = builder.Configuration["TELEGRAM_CHAT_ID"];
+    });
+    builder.Services.AddHttpClient<ITelegramNotificationService, TelegramNotificationService>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+    });
+
     // ========================================
     // 5. DEPENDENCY INJECTION
     // ========================================

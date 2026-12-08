@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -21,7 +22,29 @@ namespace WebApplication1.Controllers
             _ownership = ownership;
         }
 
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> GetAll()
+        {
+            return Ok(await _fileService.GetAllAsync());
+        }
+
+        [HttpDelete("{id:int}")]
+        [Authorize]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var access = await _pestIncidents.GetAttachmentAccessAsync(id);
+            if (access.IsAttached)
+            {
+                return Conflict(new { message = "Tệp đang được đính kèm vào sự cố sâu bệnh nên không thể xóa trực tiếp." });
+            }
+
+            var deleted = await _fileService.DeleteAsync(id);
+            return deleted ? NoContent() : NotFound(new { message = "Không tìm thấy tệp cần xóa." });
+        }
+
         [HttpPost("upload")]
+        [Authorize]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> Upload([FromForm] UploadFileDto dto)
         {

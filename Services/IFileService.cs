@@ -8,5 +8,7 @@ namespace WebApplication1.Services
     {
         Task<FileResponseDto> UploadFileAsync(IFormFile file);
         Task<FileDownloadDto?> GetFileForDownloadAsync(int id);
+        Task<List<FileResponseDto>> GetAllAsync();
+        Task<bool> DeleteAsync(int id);
     }
 }

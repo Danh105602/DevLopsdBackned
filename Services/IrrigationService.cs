@@ -24,12 +24,14 @@ public sealed class IrrigationService : IIrrigationService
     private readonly AppDbContext _db;
     private readonly IWeatherService _weather;
     private readonly SensorRealtimePublisher _publisher;
+    private readonly ITelegramNotificationService _telegram;
 
-    public IrrigationService(AppDbContext db, IWeatherService weather, SensorRealtimePublisher publisher)
+    public IrrigationService(AppDbContext db, IWeatherService weather, SensorRealtimePublisher publisher, ITelegramNotificationService telegram)
     {
         _db = db;
         _weather = weather;
         _publisher = publisher;
+        _telegram = telegram;
     }
 
     public Task<SensorDevice?> GetAsync(int deviceId, CancellationToken cancellationToken = default) =>
@@ -54,6 +56,10 @@ public sealed class IrrigationService : IIrrigationService
             device.PumpLastReason = "Irrigation settings updated.";
         await _db.SaveChangesAsync(cancellationToken);
         Publish(device);
+        _ = _telegram.SendAsync(
+            $"⛔ <b>SmartFarm DỪNG BƠM KHẨN CẤP</b>\n" +
+            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
+            $"🕒 {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
         return device;
     }
 
@@ -99,6 +105,10 @@ public sealed class IrrigationService : IIrrigationService
         Stop(device, DateTime.UtcNow, "Emergency stop activated from web app.");
         await _db.SaveChangesAsync(cancellationToken);
         Publish(device);
+        _ = _telegram.SendAsync(
+            $"⛔ <b>SmartFarm DỪNG BƠM KHẨN CẤP</b>\n" +
+            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
+            $"🕒 {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
         return device;
     }
 
@@ -113,6 +123,10 @@ public sealed class IrrigationService : IIrrigationService
         device.PumpLastReason = "Emergency stop reset; pump remains off.";
         await _db.SaveChangesAsync(cancellationToken);
         Publish(device);
+        _ = _telegram.SendAsync(
+            $"⛔ <b>SmartFarm DỪNG BƠM KHẨN CẤP</b>\n" +
+            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
+            $"🕒 {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
         return device;
     }
 

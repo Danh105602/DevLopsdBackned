@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Building2, CalendarDays, Check, ChevronDown, CircleCheck, Clipboard, Droplets, Eye, FileText, Leaf, MapPin, Pencil, Search, ShieldAlert, Sprout, Trash2, Wheat, Wifi, X } from 'lucide-react'
-import { api, errorMessage } from '../lib/api'
+import { Building2, CalendarDays, Check, ChevronDown, CircleCheck, Clipboard, Download, Droplets, ExternalLink, Eye, FileSpreadsheet, FileText, Leaf, MapPin, Pencil, QrCode, Search, ShieldAlert, Sprout, Trash2, Wheat, Wifi, X } from 'lucide-react'
+import QRCode from 'qrcode'
+import { api, downloadBlob, errorMessage } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { AddButton, Button, Empty, FieldLabel, Loading, Modal, PageHeading } from '../components/Primitives'
 import type { Crop, Farm, Field, Planting } from '../types'
@@ -49,7 +50,7 @@ function sourceRows(source: SchemaField['source'], lists: { farms: Farm[]; field
 export function ResourcePage({ name }: { name: string }) {
   const resource = catalog[name]
   const { user, can } = useAuth()
-  const { t } = useLanguage()
+  const { t, tr } = useLanguage()
   const [rows, setRows] = useState<Row[]>([])
   const [lists, setLists] = useState({ farms: [] as Farm[], fields: [] as Field[], crops: [] as Crop[], plantings: [] as Planting[], users: [] as Row[] })
   const [loading, setLoading] = useState(true)
@@ -57,6 +58,8 @@ export function ResourcePage({ name }: { name: string }) {
   const [formOpen, setFormOpen] = useState(false)
   const [editRow, setEditRow] = useState<Row | null>(null)
   const [detailRow, setDetailRow] = useState<Row | null>(null)
+  const [qrModal, setQrModal] = useState<{ id: number; title: string; url: string; dataUrl: string } | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [secret, setSecret] = useState('')
   const [values, setValues] = useState<Record<string, any>>({})
   const [error, setError] = useState('')
@@ -227,7 +230,7 @@ export function ResourcePage({ name }: { name: string }) {
       </article>
     }
     if (name === 'harvests') return <article className="operation-card harvest-card" key={row.id}>
-      <div className="operation-card-head"><span className="operation-icon blue"><Wheat size={20} /></span><div className="operation-card-title"><small>{t('Lần thu hoạch')} · {dateFmt(row.harvestDate)}</small><h3>{row.plantingLabel}</h3></div></div>
+      <div className="operation-card-head"><span className="operation-icon blue"><Wheat size={20} /></span><div className="operation-card-title"><small>{t('Lần thu hoạch')} · {dateFmt(row.harvestDate)}</small><h3>{row.plantingLabel}</h3></div><button type="button" className="qr-chip-btn" title={tr('Mã QR truy xuất nguồn gốc', 'Traceability QR Code')} onClick={() => { const url = `${window.location.origin}/trace/${row.id}`; void QRCode.toDataURL(url, { width: 320, margin: 2, color: { dark: '#233b2a', light: '#ffffff' } }).then(dataUrl => setQrModal({ id: Number(row.id), title: String(row.plantingLabel || `SF-H${String(row.id).padStart(5, '0')}`), url, dataUrl })) }}><QrCode size={15} /><span>QR</span></button></div>
       <div className="harvest-quantity">{Number(row.quantityKg ?? 0).toLocaleString('vi-VN')} <span>kg</span></div>
       <div className="harvest-quality"><span>{t('Chất lượng')}</span><strong>{row.quality || '—'}</strong></div>
       {row.notes && <p className="operation-notes">{row.notes}</p>}
@@ -246,7 +249,7 @@ export function ResourcePage({ name }: { name: string }) {
     </article>
   })
   return <div className="resource-page">
-    <PageHeading eyebrow={t(resource.eyebrow)} title={t(resource.title)} description={t(resource.detail)} action={canCreate && <AddButton onClick={startCreate}>{t(name === 'sensors' ? 'Cấp thiết bị' : 'Thêm bản ghi')}</AddButton>} />
+    <PageHeading eyebrow={t(resource.eyebrow)} title={t(resource.title)} description={t(resource.detail)} action={<div className="heading-actions">{name === 'harvests' && <Button variant="secondary" disabled={exporting} onClick={() => { setExporting(true); void downloadBlob('/reports/harvests/export', 'SmartFarm_ThuHoach.xlsx').catch(e => setError(errorMessage(e))).finally(() => setExporting(false)) }}><FileSpreadsheet size={15} />{exporting ? tr('Đang xuất...', 'Exporting...') : tr('Xuất Excel', 'Export Excel')}</Button>}{canCreate && <AddButton onClick={startCreate}>{t(name === 'sensors' ? 'Cấp thiết bị' : 'Thêm bản ghi')}</AddButton>}</div>} />
     {error && <div className="notice notice-error"><ShieldAlert size={16} />{error}<button onClick={() => setError('')}><X size={15} /></button></div>}
     {stats.length > 0 && <div className="operation-summary-grid">{stats.map(stat => <div className="operation-summary panel" key={stat.label}><span className={`operation-summary-icon ${stat.tone}`}><stat.icon size={18} /></span><div><small>{t(stat.label)}</small><strong>{stat.value}</strong></div></div>)}</div>}
     {loading ? <section className="panel"><Loading /></section> : filtered.length === 0 ? <section className="panel"><Empty title={t(rows.length ? 'Không tìm thấy kết quả' : resource.empty ?? 'Chưa có dữ liệu')} detail={t(rows.length ? 'Thử một từ khóa khác.' : canCreate ? 'Tạo bản ghi đầu tiên để bắt đầu theo dõi.' : 'Khi có dữ liệu, thông tin sẽ hiển thị tại đây.')} /></section> : (name === 'plantings' || name === 'harvests' || name === 'care') ? <>
@@ -261,6 +264,7 @@ export function ResourcePage({ name }: { name: string }) {
     {formOpen && <Modal title={`${t(editRow ? 'Cập nhật' : 'Thêm')} ${t(resource.title.toLocaleLowerCase())}`} onClose={() => setFormOpen(false)} footer={<><Button variant="secondary" onClick={() => setFormOpen(false)}>{t('Hủy')}</Button><Button form="resource-form" type="submit" disabled={busy}>{t(busy ? 'Đang lưu...' : 'Lưu thông tin')}</Button></>}><form id="resource-form" onSubmit={save} className="resource-form">{resource.fields.filter(f => !(f.hidden && user?.role !== 'Admin') && !(f.updateOnly && !editRow) && !(f.createOnly && editRow)).map(field => <FieldLabel label={t(field.label)} key={field.key} className={name === 'farms' && field.key === 'address' ? 'farm-location-field' : undefined}>{name === 'farms' && field.key === 'address' ? <FarmLocationPicker value={values.address ?? values.location ?? ''} latitude={values.latitude} longitude={values.longitude} placeId={values.placeId} onChange={location => setValues(current => ({ ...current, ...location, location: location.address }))} required={field.required} /> : field.type === 'select' ? <select required={field.required} value={values[field.key] ?? ''} onChange={e => setValues({ ...values, [field.key]: e.target.value })}><option value="">{t('Chọn')} {t(field.label.toLowerCase())}</option>{(field.options ?? sourceRows(field.source, lists)).map(option => <option value={option.value} key={option.value}>{t(option.label)}</option>)}</select> : field.type === 'textarea' ? <textarea required={field.required} value={values[field.key] ?? ''} onChange={e => setValues({ ...values, [field.key]: e.target.value })} rows={3} /> : <input required={field.required} type={field.type === 'date' ? 'date' : field.type === 'number' ? 'number' : 'text'} step={field.key === 'area' || field.key === 'quantityKg' ? '0.01' : undefined} value={values[field.key] ?? ''} onChange={e => setValues({ ...values, [field.key]: e.target.value })} />}</FieldLabel>)}{error && <div className="form-error">{error}</div>}</form></Modal>}
     {detailRow && <Modal title={`${t('Chi tiết')} ${t(resource.title.toLowerCase())}`} onClose={() => setDetailRow(null)}><div className="detail-grid">{resource.columns.map(col => <div key={col.key}><span>{t(col.label)}</span><strong>{col.format ? col.format(detailRow[col.key], detailRow) : String(detailRow[col.key] ?? '—')}</strong></div>)}{detailRow.oldValues && <AuditDiff oldValues={detailRow.oldValues} newValues={detailRow.newValues} />}</div></Modal>}
     {secret && <Modal title="Khóa thiết bị mới" onClose={() => setSecret('')}><div className="secret-notice"><ShieldAlert size={20} /><div><strong>Lưu khóa này ngay bây giờ</strong><p>Khóa chỉ được hiển thị một lần. Hãy lưu vào thiết bị cảm biến an toàn.</p></div></div><div className="secret-key"><code>{secret}</code><button onClick={() => void navigator.clipboard.writeText(secret)}><Clipboard size={16} /> Sao chép</button></div></Modal>}
+    {qrModal && <Modal title={tr(`Mã QR truy xuất · SF-H${String(qrModal.id).padStart(5, '0')}`, `Traceability QR · SF-H${String(qrModal.id).padStart(5, '0')}`)} onClose={() => setQrModal(null)} footer={<><Button variant="secondary" onClick={() => void navigator.clipboard.writeText(qrModal.url)}><Clipboard size={14} />{tr('Chép link', 'Copy link')}</Button><a href={qrModal.dataUrl} download={`SmartFarm_QR_SF-H${String(qrModal.id).padStart(5, '0')}.png`} className="button button-secondary"><Download size={14} />{tr('Tải PNG', 'Download PNG')}</a><a href={qrModal.url} target="_blank" rel="noreferrer" className="button button-primary"><ExternalLink size={14} />{tr('Mở trang truy xuất', 'Open passport')}</a></>}><div className="qr-modal-body"><img src={qrModal.dataUrl} alt={qrModal.title} className="qr-modal-img" /><strong>{qrModal.title}</strong><p>{tr('Quét mã QR bằng điện thoại để xem công khai nguồn gốc nông trại, nhật ký chăm sóc và thu hoạch mà không cần đăng nhập.', 'Scan with a phone camera to view public farm origin, care logs, and harvest details without signing in.')}</p><code className="qr-modal-url">{qrModal.url}</code></div></Modal>}
   </div>
 }
 

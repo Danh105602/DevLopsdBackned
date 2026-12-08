@@ -6,5 +6,7 @@ namespace WebApplication1.Repositories
     {
         Task<StoredFile> AddAsync(StoredFile file);
         Task<StoredFile?> GetByIdAsync(int id);
+        Task<List<StoredFile>> GetAllMetadataAsync();
+        Task<bool> DeleteAsync(int id);
     }
 }

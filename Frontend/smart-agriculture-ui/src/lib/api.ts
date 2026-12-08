@@ -51,3 +51,16 @@ export function errorMessage(error: unknown) {
   }
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.'
 }
+
+export async function downloadBlob(url: string, fallbackFileName: string) {
+  const response = await api.get(url, { responseType: 'blob' })
+  const disposition = String(response.headers['content-disposition'] ?? '')
+  const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i)
+  const fileName = match ? decodeURIComponent(match[1].replace(/"/g, '')) : fallbackFileName
+  const blobUrl = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = blobUrl
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(blobUrl)
+}
