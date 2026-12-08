@@ -28,39 +28,105 @@ public sealed class WeatherService : IWeatherService
     {
         var normalized = query.Trim();
         if (normalized.Length < 2) return [];
-        var cacheKey = $"weather-location-search:{normalized.ToLowerInvariant()}";
+        var cacheKey = $"weather-location-search:v2:{normalized.ToLowerInvariant()}";
         if (_cache.TryGetValue<List<LocationSuggestionDto>>(cacheKey, out var cached) && cached is not null) return cached;
 
-        var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(normalized)}&count=5&language=vi&format=json";
-        using var response = await _httpClient.GetAsync(url, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         var suggestions = new List<LocationSuggestionDto>();
-        if (document.RootElement.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+
+        // 1. Primary: OpenStreetMap Nominatim (supports Vietnamese streets, communes, wards, districts, provinces)
+        try
         {
-            foreach (var item in results.EnumerateArray())
+            var nominatimUrl = $"https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=vn&limit=6&accept-language=vi&q={Uri.EscapeDataString(normalized)}";
+            using var nomResponse = await _httpClient.GetAsync(nominatimUrl, cancellationToken);
+            if (nomResponse.IsSuccessStatusCode)
             {
-                var name = item.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                var parts = new List<string> { name };
-                AddPart(item, "admin1", parts);
-                AddPart(item, "country", parts);
-                suggestions.Add(new LocationSuggestionDto
+                using var nomDoc = JsonDocument.Parse(await nomResponse.Content.ReadAsStringAsync(cancellationToken));
+                if (nomDoc.RootElement.ValueKind == JsonValueKind.Array)
                 {
-                    DisplayName = string.Join(", ", parts.Distinct(StringComparer.OrdinalIgnoreCase)),
-                    Latitude = item.GetProperty("latitude").GetDouble(),
-                    Longitude = item.GetProperty("longitude").GetDouble(),
-                    PlaceId = item.TryGetProperty("id", out var placeId) ? placeId.ToString() : null
-                });
+                    foreach (var item in nomDoc.RootElement.EnumerateArray())
+                    {
+                        var displayName = item.TryGetProperty("display_name", out var dn) ? dn.GetString() : null;
+                        var latStr = item.TryGetProperty("lat", out var latEl) ? latEl.GetString() : null;
+                        var lonStr = item.TryGetProperty("lon", out var lonEl) ? lonEl.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(displayName) ||
+                            !double.TryParse(latStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+                            !double.TryParse(lonStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
+                        {
+                            continue;
+                        }
+
+                        suggestions.Add(new LocationSuggestionDto
+                        {
+                            DisplayName = displayName,
+                            Latitude = lat,
+                            Longitude = lon,
+                            PlaceId = item.TryGetProperty("place_id", out var pid) ? pid.ToString() : null
+                        });
+                    }
+                }
             }
         }
-        _cache.Set(cacheKey, suggestions, TimeSpan.FromHours(12));
-        return suggestions;
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // Fall through to Open-Meteo geocoding
+        }
+
+        // 2. Fallback / supplement: Open-Meteo geocoding (great for major cities/provinces or non-VN queries)
+        if (suggestions.Count < 3)
+        {
+            try
+            {
+                var url = $"https://geocoding-api.open-meteo.com/v1/search?name={Uri.EscapeDataString(normalized)}&count=6&language=vi&format=json";
+                using var response = await _httpClient.GetAsync(url, cancellationToken);
+                if (response.IsSuccessStatusCode)
+                {
+                    using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+                    if (document.RootElement.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in results.EnumerateArray())
+                        {
+                            var name = item.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+                            if (string.IsNullOrWhiteSpace(name)) continue;
+                            var parts = new List<string> { name };
+                            AddPart(item, "admin1", parts);
+                            AddPart(item, "country", parts);
+                            var display = string.Join(", ", parts.Distinct(StringComparer.OrdinalIgnoreCase));
+                            var lat = item.GetProperty("latitude").GetDouble();
+                            var lon = item.GetProperty("longitude").GetDouble();
+                            if (suggestions.Any(s =>
+                                string.Equals(s.DisplayName, display, StringComparison.OrdinalIgnoreCase) ||
+                                (Math.Abs(s.Latitude - lat) < 0.01 && Math.Abs(s.Longitude - lon) < 0.01)))
+                            {
+                                continue;
+                            }
+                            suggestions.Add(new LocationSuggestionDto
+                            {
+                                DisplayName = display,
+                                Latitude = lat,
+                                Longitude = lon,
+                                PlaceId = item.TryGetProperty("id", out var placeId) ? placeId.ToString() : null
+                            });
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                if (suggestions.Count == 0) throw;
+            }
+        }
+
+        var finalList = suggestions.Take(7).ToList();
+        if (finalList.Count > 0)
+        {
+            _cache.Set(cacheKey, finalList, TimeSpan.FromHours(12));
+        }
+        return finalList;
     }
 
     public async Task<ReverseLocationDto?> ReverseGeocodeAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
-        var url = $"https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat={latitude.ToString(CultureInfo.InvariantCulture)}&lon={longitude.ToString(CultureInfo.InvariantCulture)}";
+        var url = $"https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=vi&lat={latitude.ToString(CultureInfo.InvariantCulture)}&lon={longitude.ToString(CultureInfo.InvariantCulture)}";
         using var response = await _httpClient.GetAsync(url, cancellationToken);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
