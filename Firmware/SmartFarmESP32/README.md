@@ -1,16 +1,20 @@
-# SmartFarm ESP32 telemetry
+# SmartFarm ESP32 Telemetry & Irrigation Firmware
 
-This sketch sends soil moisture, DHT22 temperature/humidity, and BH1750 illuminance to the existing `POST /api/iot/readings` endpoint. It uses the existing device provisioning flow and `X-Device-Key`; it does not create or provision a sensor record itself.
+This sketch sends soil moisture, DHT22 temperature/humidity, and optional BH1750 illuminance to `POST /api/iot/readings` over **HTTPS** (Render production) or **HTTP** (local LAN), authenticated via the `X-Device-Key` header.
 
 ## Setup
 
-1. Provision a sensor device for the target field in the SmartFarm IoT screen and copy its device code/key.
-2. Copy `secrets.example.h` to `secrets.h`, then set Wi-Fi, API address, device credentials, and calibrated dry/wet ADC readings. `secrets.h` is ignored by Git.
-3. Install the Arduino libraries **ArduinoJson**, **BH1750**, and **DHT sensor library**; select an ESP32 board and upload `SmartFarmESP32.ino`.
-4. Ensure the ESP32 can reach the backend address. For local development, use the computer's LAN IP rather than `localhost`.
+1. Provision a sensor device for the target field in the SmartFarm **Sensors & IoT** screen and copy its `deviceCode` and one-time `apiKey`.
+2. Copy `secrets.example.h` to `secrets.h` (`secrets.h` is ignored by Git) and fill in:
+   - `WIFI_SSID` / `WIFI_PASSWORD`
+   - `API_BASE_URL` (`https://smartfarm-app-jchc.onrender.com` for Render, or `http://<LAN-IP>:5269` for local development)
+   - `DEVICE_CODE` / `DEVICE_API_KEY`
+   - Calibrated `SOIL_DRY_RAW` and `SOIL_WET_RAW` values
+3. Install Arduino libraries **ArduinoJson (v7.x)**, **DHT sensor library** (+ **Adafruit Unified Sensor**), and **BH1750**; select your ESP32 board and upload `SmartFarmESP32.ino`.
 
-Default pins are configurable at the top of the sketch: capacitive soil probe ADC GPIO 34, DHT22 data GPIO 4, and BH1750 I²C on the board's default SDA/SCL pins. Check the exact ESP32 board pinout and sensor voltage requirements before wiring. Soil moisture percentages need calibration for the probe and soil being used.
+## Wiring & Behavior
 
-Samples are sent every 60 seconds with a UTC timestamp and unique message ID. Missing DHT22/BH1750 readings are omitted; the backend accepts any non-empty combination of supported metrics.
-
-The pump relay output stays disabled by default. After verifying the relay pin and active level against the actual board, set `PUMP_RELAY_ENABLED`, `PUMP_RELAY_PIN`, and `PUMP_RELAY_ACTIVE_LOW` in the local `secrets.h`. When enabled, the ESP32 polls the authenticated backend pump-command endpoint every five seconds and locally turns the relay off if commands become stale or the maximum run time elapses. Confirm relay and pump power wiring before enabling this output.
+- **Pins:** Capacitive soil probe on **GPIO 34** (ADC1 — always use GPIO 32–39 while Wi-Fi is active; ADC2 conflicts with Wi-Fi), DHT22 data on **GPIO 4**, optional BH1750 on default I²C SDA/SCL pins.
+- **Sampling & Urgent Push:** Sensors are read every **3 seconds**. Telemetry is sent every **30 seconds** with a UTC timestamp (`measuredAtUtc`) and unique `messageId`, or **immediately** (10-second cooldown) if temperature exceeds `URGENT_TEMP_HIGH_C` (default `38°C`) or soil moisture drops below `URGENT_SOIL_LOW_PERCENT` (default `20%`).
+- **Two-Way Pump Control:** Disabled by default (`PUMP_RELAY_ENABLED = false`). After verifying the relay pin and active level, enable it in `secrets.h` to poll `GET /api/iot/devices/{deviceCode}/pump-command` every 5 seconds with local stale-command (`15s`) and `maxRunSeconds` safety shutoffs.
+- **TLS Note:** `ALLOW_INSECURE_TLS = true` allows quick testing against Render HTTPS without embedding a Root CA. For long-term production deployments, set `ALLOW_INSECURE_TLS = false` and set `API_ROOT_CA` to the server's Root CA certificate PEM.

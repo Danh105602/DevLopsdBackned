@@ -3,43 +3,74 @@
 #include <DHT.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <Wire.h>
 #include <time.h>
 
 #include "secrets.h"
 
+// Always use an ADC1 pin (GPIO 32-39) for analog soil moisture while Wi-Fi is active.
 constexpr int SOIL_PIN = 34;
 constexpr int DHT_PIN = 4;
 constexpr int DHT_TYPE = DHT22;
-constexpr unsigned long SAMPLE_INTERVAL_MS = 60000;
+
+constexpr unsigned long SENSOR_READ_INTERVAL_MS = 3000;
+constexpr unsigned long SAMPLE_INTERVAL_MS = 30000;
+constexpr unsigned long URGENT_COOLDOWN_MS = 10000;
 constexpr unsigned long PUMP_POLL_INTERVAL_MS = 5000;
 constexpr unsigned long COMMAND_STALE_TIMEOUT_MS = 15000;
+constexpr unsigned long TELEMETRY_HTTP_TIMEOUT_MS = 15000;
+constexpr unsigned long PUMP_HTTP_TIMEOUT_MS = 8000;
 
 DHT dht(DHT_PIN, DHT_TYPE);
 BH1750 lightMeter;
+
+unsigned long lastSensorReadAt = 0;
 unsigned long lastSampleAt = 0;
 unsigned long lastPumpPollAt = 0;
 unsigned long lastPumpCommandAt = 0;
 unsigned long pumpStartedAt = 0;
 unsigned long pumpMaxRunMs = 300000;
+uint32_t messageSequence = 0;
+bool hasSentSample = false;
 bool pumpOn = false;
 bool lightSensorReady = false;
+
+float round1(float value) {
+  return roundf(value * 10.0f) / 10.0f;
+}
+
+bool beginHttpRequest(HTTPClient& http, WiFiClient& plainClient, WiFiClientSecure& secureClient, const String& url, unsigned long timeoutMs) {
+  http.setTimeout(timeoutMs);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (url.startsWith("https://")) {
+    if (API_ROOT_CA != nullptr) {
+      secureClient.setCACert(API_ROOT_CA);
+    } else if (ALLOW_INSECURE_TLS) {
+      secureClient.setInsecure();
+    }
+    return http.begin(secureClient, url);
+  }
+  return http.begin(plainClient, url);
+}
 
 void applyPump(bool on) {
   if (!PUMP_RELAY_ENABLED) return;
   pumpOn = on;
-  const bool relayActive = on ? true : false;
-  const uint8_t level = (relayActive != PUMP_RELAY_ACTIVE_LOW) ? HIGH : LOW;
+  const uint8_t level = (on != PUMP_RELAY_ACTIVE_LOW) ? HIGH : LOW;
   digitalWrite(PUMP_RELAY_PIN, level);
   if (on) pumpStartedAt = millis();
 }
 
 void pollPumpCommand() {
   if (!PUMP_RELAY_ENABLED || WiFi.status() != WL_CONNECTED) return;
+
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
   HTTPClient http;
   const String url = String(API_BASE_URL) + "/api/iot/devices/" + DEVICE_CODE + "/pump-command";
-  http.setTimeout(4000);
-  if (!http.begin(url)) return;
+  if (!beginHttpRequest(http, plainClient, secureClient, url, PUMP_HTTP_TIMEOUT_MS)) return;
+
   http.addHeader("X-Device-Key", DEVICE_API_KEY);
   const int status = http.GET();
   if (status >= 200 && status < 300) {
@@ -75,7 +106,7 @@ void connectWifi() {
     delay(400);
     Serial.print('.');
   }
-  Serial.println(WiFi.status() == WL_CONNECTED ? " connected" : " timed out");
+  Serial.println(WiFi.status() == WL_CONNECTED ? (" connected (" + WiFi.localIP().toString() + ")") : " timed out");
 }
 
 float soilMoisturePercent() {
@@ -86,44 +117,65 @@ float soilMoisturePercent() {
 }
 
 String newMessageId() {
-  char id[40];
-  snprintf(id, sizeof(id), "%llx-%lx", ESP.getEfuseMac(), millis());
+  char id[48];
+  snprintf(id, sizeof(id), "%llx-%lx-%lu", ESP.getEfuseMac(), millis(), ++messageSequence);
   return String(id);
 }
 
-bool sendReading() {
+bool sendReading(float temperatureC, float airHumidity, float soilMoisture, float lightLux, bool urgent) {
   const String measuredAtUtc = isoUtcNow();
   if (measuredAtUtc.isEmpty()) {
     Serial.println("Clock is not synchronized; skipping sample.");
     return false;
   }
 
-  const float temperatureC = dht.readTemperature();
-  const float airHumidity = dht.readHumidity();
-  const float soilMoisture = soilMoisturePercent();
-  const float lightLux = lightSensorReady ? lightMeter.readLightLevel() : NAN;
-
   JsonDocument payload;
   payload["deviceCode"] = DEVICE_CODE;
   payload["messageId"] = newMessageId();
   payload["measuredAtUtc"] = measuredAtUtc;
-  if (isfinite(temperatureC)) payload["temperatureC"] = temperatureC;
-  if (isfinite(airHumidity)) payload["airHumidityPercent"] = airHumidity;
-  if (isfinite(soilMoisture)) payload["soilMoisturePercent"] = soilMoisture;
-  if (isfinite(lightLux) && lightLux >= 0) payload["lightLux"] = lightLux;
+
+  bool hasMetric = false;
+  if (isfinite(temperatureC)) {
+    payload["temperatureC"] = round1(temperatureC);
+    hasMetric = true;
+  }
+  if (isfinite(airHumidity)) {
+    payload["airHumidityPercent"] = round1(airHumidity);
+    hasMetric = true;
+  }
+  if (isfinite(soilMoisture)) {
+    payload["soilMoisturePercent"] = round1(soilMoisture);
+    hasMetric = true;
+  }
+  if (isfinite(lightLux) && lightLux >= 0.0f) {
+    payload["lightLux"] = round1(lightLux);
+    hasMetric = true;
+  }
+
+  if (!hasMetric) {
+    Serial.println("No valid sensor readings; skipping sample.");
+    return false;
+  }
 
   String body;
   serializeJson(payload, body);
+
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
   HTTPClient http;
   const String url = String(API_BASE_URL) + "/api/iot/readings";
-  if (!http.begin(url)) return false;
+  if (!beginHttpRequest(http, plainClient, secureClient, url, TELEMETRY_HTTP_TIMEOUT_MS)) {
+    Serial.println("Failed to initialize HTTP client.");
+    return false;
+  }
+
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-Key", DEVICE_API_KEY);
   const int status = http.POST(body);
   const String response = status > 0 ? http.getString() : http.errorToString(status);
   http.end();
 
-  Serial.printf("POST telemetry: HTTP %d; %s\n", status, response.c_str());
+  Serial.printf("POST telemetry (%s): HTTP %d; %s\n", urgent ? "URGENT" : "REGULAR", status, response.c_str());
   return status >= 200 && status < 300;
 }
 
@@ -133,7 +185,9 @@ void setup() {
     pinMode(PUMP_RELAY_PIN, OUTPUT);
     digitalWrite(PUMP_RELAY_PIN, PUMP_RELAY_ACTIVE_LOW ? HIGH : LOW);
   }
+
   analogReadResolution(12);
+  pinMode(SOIL_PIN, INPUT);
   dht.begin();
   Wire.begin();
   lightSensorReady = lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE);
@@ -150,14 +204,39 @@ void setup() {
 
 void loop() {
   connectWifi();
-  if (PUMP_RELAY_ENABLED && millis() - lastPumpPollAt >= PUMP_POLL_INTERVAL_MS) {
-    lastPumpPollAt = millis();
+  const unsigned long now = millis();
+
+  if (PUMP_RELAY_ENABLED && now - lastPumpPollAt >= PUMP_POLL_INTERVAL_MS) {
+    lastPumpPollAt = now;
     pollPumpCommand();
   }
-  if (pumpOn && ((millis() - lastPumpCommandAt > COMMAND_STALE_TIMEOUT_MS) || (millis() - pumpStartedAt >= pumpMaxRunMs))) applyPump(false);
-  if (WiFi.status() == WL_CONNECTED && millis() - lastSampleAt >= SAMPLE_INTERVAL_MS) {
-    lastSampleAt = millis();
-    sendReading();
+
+  if (pumpOn && ((now - lastPumpCommandAt > COMMAND_STALE_TIMEOUT_MS) || (now - pumpStartedAt >= pumpMaxRunMs))) {
+    applyPump(false);
   }
+
+  if (WiFi.status() == WL_CONNECTED && (now - lastSensorReadAt >= SENSOR_READ_INTERVAL_MS || !hasSentSample)) {
+    lastSensorReadAt = now;
+
+    const float temperatureC = dht.readTemperature();
+    const float airHumidity = dht.readHumidity();
+    const float soilMoisture = soilMoisturePercent();
+    const float lightLux = lightSensorReady ? lightMeter.readLightLevel() : NAN;
+
+    const bool isUrgent =
+      (isfinite(temperatureC) && temperatureC > URGENT_TEMP_HIGH_C) ||
+      (isfinite(soilMoisture) && soilMoisture < URGENT_SOIL_LOW_PERCENT);
+
+    const bool dueRegular = !hasSentSample || (now - lastSampleAt >= SAMPLE_INTERVAL_MS);
+    const bool dueUrgent = isUrgent && (!hasSentSample || (now - lastSampleAt >= URGENT_COOLDOWN_MS));
+
+    if (dueRegular || dueUrgent) {
+      if (sendReading(temperatureC, airHumidity, soilMoisture, lightLux, isUrgent)) {
+        lastSampleAt = now;
+        hasSentSample = true;
+      }
+    }
+  }
+
   delay(250);
 }
