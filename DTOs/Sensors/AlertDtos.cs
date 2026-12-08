@@ -56,6 +56,7 @@ public class AlertRuleDto
 public class AlertDto
 {
     public int Id { get; set; }
+    public int FarmId { get; set; }
     public int AlertRuleId { get; set; }
     public int SensorDeviceId { get; set; }
     public long? SensorReadingId { get; set; }

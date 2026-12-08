@@ -46,6 +46,10 @@ namespace WebApplication1.Data
         {
             base.OnModelCreating(modelBuilder);
 
+            var isNpgsql = Database.IsNpgsql();
+            var utcNowSql = isNpgsql ? "CURRENT_TIMESTAMP" : "GETUTCDATE()";
+            var alertActiveFilter = isNpgsql ? "\"Status\" <> 'Resolved'" : "[Status] <> 'Resolved'";
+
             // USER -> FARM
             modelBuilder.Entity<Farm>()
                 .HasOne(f => f.Owner)
@@ -109,7 +113,7 @@ namespace WebApplication1.Data
             modelBuilder.Entity<FarmExpense>(entity =>
             {
                 entity.Property(x => x.Amount).HasPrecision(18, 2);
-                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql(utcNowSql);
                 entity.HasIndex(x => new { x.FarmId, x.ExpenseDate });
                 entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(x => x.Planting).WithMany().HasForeignKey(x => x.PlantingId).OnDelete(DeleteBehavior.Restrict);
@@ -120,7 +124,7 @@ namespace WebApplication1.Data
                 entity.Property(x => x.QuantityKg).HasPrecision(18, 3);
                 entity.Property(x => x.UnitPricePerKg).HasPrecision(18, 2);
                 entity.Property(x => x.Amount).HasPrecision(18, 2);
-                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.CreatedAtUtc).HasDefaultValueSql(utcNowSql);
                 entity.HasIndex(x => new { x.FarmId, x.RevenueDate });
                 entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(x => x.Planting).WithMany().HasForeignKey(x => x.PlantingId).OnDelete(DeleteBehavior.Restrict);
@@ -132,7 +136,7 @@ namespace WebApplication1.Data
                 entity.Property(x => x.AreaHectares).HasPrecision(18, 3);
                 entity.Property(x => x.PredictedQuantityKg).HasPrecision(18, 2);
                 entity.Property(x => x.HistoricalYieldKgPerHectare).HasPrecision(18, 2);
-                entity.Property(x => x.GeneratedAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.GeneratedAtUtc).HasDefaultValueSql(utcNowSql);
                 entity.Property(x => x.FeaturesJson).IsRequired();
                 entity.HasIndex(x => new { x.FarmId, x.GeneratedAtUtc });
                 entity.HasOne(x => x.Farm).WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
@@ -142,7 +146,7 @@ namespace WebApplication1.Data
             modelBuilder.Entity<CareSchedule>(entity =>
             {
                 entity.Property(c => c.CreatedAt)
-                    .HasDefaultValueSql("GETUTCDATE()");
+                    .HasDefaultValueSql(utcNowSql);
 
                 entity.HasOne(c => c.Planting)
                     .WithMany(p => p.CareSchedules)
@@ -155,7 +159,7 @@ namespace WebApplication1.Data
             modelBuilder.Entity<PestIncident>(entity =>
             {
                 entity.Property(p => p.CreatedAt)
-                    .HasDefaultValueSql("GETUTCDATE()");
+                    .HasDefaultValueSql(utcNowSql);
 
                 entity.HasOne(p => p.Planting)
                     .WithMany(p => p.PestIncidents)
@@ -171,7 +175,7 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<PestTreatment>(entity =>
             {
-                entity.Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.Property(x => x.TreatedArea).HasPrecision(12, 2);
                 entity.HasIndex(x => new { x.PestIncidentId, x.TreatmentDate });
                 entity.HasOne(x => x.PestIncident).WithMany(x => x.Treatments)
@@ -182,7 +186,7 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<PestInspection>(entity =>
             {
-                entity.Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.Property(x => x.AffectedArea).HasPrecision(12, 2);
                 entity.HasIndex(x => new { x.PestIncidentId, x.InspectionDate });
                 entity.HasOne(x => x.PestIncident).WithMany(x => x.Inspections)
@@ -193,7 +197,7 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<PestIncidentAttachment>(entity =>
             {
-                entity.Property(x => x.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(x => x.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.Property(x => x.Category).HasMaxLength(30).IsRequired();
                 entity.HasIndex(x => new { x.PestIncidentId, x.CreatedAt });
                 entity.HasOne(x => x.PestIncident).WithMany(x => x.Attachments)
@@ -206,7 +210,7 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<SensorDevice>(entity =>
             {
-                entity.Property(d => d.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(d => d.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.HasIndex(d => d.DeviceCode).IsUnique();
                 entity.HasIndex(d => d.ApiKeyHash).IsUnique();
                 entity.HasOne(d => d.Field).WithMany(f => f.SensorDevices)
@@ -230,7 +234,7 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<AlertRule>(entity =>
             {
-                entity.Property(r => r.CreatedAt).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(r => r.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.HasIndex(r => new { r.FieldId, r.Metric }).IsUnique();
                 entity.HasOne(r => r.Field).WithMany(f => f.AlertRules)
                     .HasForeignKey(r => r.FieldId).OnDelete(DeleteBehavior.Cascade);
@@ -238,9 +242,9 @@ namespace WebApplication1.Data
 
             modelBuilder.Entity<Alert>(entity =>
             {
-                entity.Property(a => a.TriggeredAtUtc).HasDefaultValueSql("GETUTCDATE()");
+                entity.Property(a => a.TriggeredAtUtc).HasDefaultValueSql(utcNowSql);
                 entity.HasIndex(a => new { a.AlertRuleId, a.SensorDeviceId })
-                    .IsUnique().HasFilter("[Status] <> 'Resolved'");
+                    .IsUnique().HasFilter(alertActiveFilter);
                 entity.HasIndex(a => new { a.SensorDeviceId, a.TriggeredAtUtc });
                 entity.HasIndex(a => a.Status);
                 entity.HasOne(a => a.AlertRule).WithMany(r => r.Alerts)

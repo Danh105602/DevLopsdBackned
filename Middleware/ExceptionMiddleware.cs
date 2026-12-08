@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using WebApplication1.Exceptions;
 
 namespace WebApplication1.Middleware
@@ -70,21 +71,37 @@ namespace WebApplication1.Middleware
                 return (app.StatusCode, app.Message);
             }
 
-            // 2. Lỗi ràng buộc SQL Server
-            if (ex is DbUpdateException dbEx &&
-                dbEx.InnerException is SqlException sql)
+            // 2. Lỗi ràng buộc SQL Server / PostgreSQL
+            if (ex is DbUpdateException dbEx)
             {
-                // 547: vi phạm khóa ngoại (tham chiếu sai hoặc đang được sử dụng)
-                if (sql.Number == 547)
+                if (dbEx.InnerException is SqlException sql)
                 {
-                    return (409,
-                        "Dữ liệu tham chiếu không tồn tại hoặc đang được sử dụng.");
+                    // 547: vi phạm khóa ngoại (tham chiếu sai hoặc đang được sử dụng)
+                    if (sql.Number == 547)
+                    {
+                        return (409,
+                            "Dữ liệu tham chiếu không tồn tại hoặc đang được sử dụng.");
+                    }
+
+                    // 2601, 2627: trùng giá trị duy nhất
+                    if (sql.Number is 2601 or 2627)
+                    {
+                        return (409, "Dữ liệu đã tồn tại.");
+                    }
                 }
 
-                // 2601, 2627: trùng giá trị duy nhất
-                if (sql.Number is 2601 or 2627)
+                if (dbEx.InnerException is PostgresException pg)
                 {
-                    return (409, "Dữ liệu đã tồn tại.");
+                    if (pg.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+                    {
+                        return (409,
+                            "Dữ liệu tham chiếu không tồn tại hoặc đang được sử dụng.");
+                    }
+
+                    if (pg.SqlState == PostgresErrorCodes.UniqueViolation)
+                    {
+                        return (409, "Dữ liệu đã tồn tại.");
+                    }
                 }
             }
 

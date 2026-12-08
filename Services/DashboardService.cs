@@ -113,21 +113,31 @@ namespace WebApplication1.Services
                 .OrderBy(x => x.FarmName)
                 .ToListAsync();
 
-            var timing = await harvests
+            var timingDates = await harvests
                 .Where(h => h.Planting!.ExpectedHarvestDate.HasValue)
-                .Select(h => EF.Functions.DateDiffDay(
-                    h.Planting!.ExpectedHarvestDate!.Value.AddHours(7),
-                    h.HarvestDate.AddHours(7)))
-                .GroupBy(_ => 1)
-                .Select(g => new DashboardHarvestTimingDto
+                .Select(h => new
                 {
-                    ComparedHarvestCount = g.Count(),
-                    EarlyCount = g.Count(days => days < 0),
-                    OnTimeCount = g.Count(days => days == 0),
-                    LateCount = g.Count(days => days > 0),
-                    AverageVarianceDays = g.Average(days => (double)days)
+                    Expected = h.Planting!.ExpectedHarvestDate!.Value,
+                    Actual = h.HarvestDate
                 })
-                .FirstOrDefaultAsync();
+                .ToListAsync();
+
+            DashboardHarvestTimingDto? timing = null;
+            if (timingDates.Count > 0)
+            {
+                var variances = timingDates
+                    .Select(x => (x.Actual.AddHours(7).Date - x.Expected.AddHours(7).Date).Days)
+                    .ToList();
+
+                timing = new DashboardHarvestTimingDto
+                {
+                    ComparedHarvestCount = variances.Count,
+                    EarlyCount = variances.Count(days => days < 0),
+                    OnTimeCount = variances.Count(days => days == 0),
+                    LateCount = variances.Count(days => days > 0),
+                    AverageVarianceDays = variances.Average(days => (double)days)
+                };
+            }
 
             var missingExpectedDateCount = await harvests
                 .CountAsync(h => !h.Planting!.ExpectedHarvestDate.HasValue);

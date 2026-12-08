@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { Activity, AlertTriangle, ArrowDown, ArrowUp, Clipboard, Cpu, Plus, RefreshCw, Signal, Sun, Thermometer, Wifi, X } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -15,7 +15,7 @@ const metrics = [
   { key: 'PH', field: 'pHAverage', label: 'Độ pH', unit: 'pH', color: '#a080a3' },
   { key: 'LightLux', field: 'lightLuxAverage', label: 'Cường độ ánh sáng', unit: 'lux', color: '#d4a33f' },
 ]
-const hubUrl = import.meta.env.VITE_HUB_URL || 'http://localhost:5269/hubs/farms'
+const hubUrl = import.meta.env.VITE_HUB_URL || (import.meta.env.DEV ? 'http://localhost:5269/hubs/farms' : '/hubs/farms')
 const toDate = (value: string) => new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`)
 const metricName = (value: string) => ({ Temperature: 'Nhiệt độ', AirHumidity: 'Độ ẩm không khí', SoilMoisture: 'Độ ẩm đất', PH: 'Độ pH', LightLux: 'Cường độ ánh sáng', DeviceOffline: 'Mất tín hiệu' } as Record<string, string>)[value] ?? value
 
@@ -38,9 +38,11 @@ export function SensorsPage() {
   const [ruleForm, setRuleForm] = useState({ fieldId: '', metric: 'Temperature', lower: '', upper: '', severity: 'Normal', consecutive: 2 })
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
+  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'reconnecting' | 'disconnected'>('connecting')
   const selected = devices.find(item => item.id === deviceId)
   const selectedField = fields.find(item => item.id === selected?.fieldId)
   const selectedMetric = metrics.find(item => item.key === metricKey) ?? metrics[0]
+  const farmIds = farms.map(farm => farm.id).join(',')
   const chartData = useMemo(() => points.map(point => ({ ...point, time: toDate(point.bucketStart).toLocaleString('vi-VN', { day: '2-digit', month: 'short', hour: bucket === 'hour' ? '2-digit' : undefined }) })), [points, bucket])
 
   const load = useCallback(async () => {
@@ -67,25 +69,40 @@ export function SensorsPage() {
       setPoints(data)
     } catch (e) { setError(errorMessage(e)); setPoints([]) } finally { setLoading(false) }
   }, [deviceId, bucket])
+  const deviceIdRef = useRef(deviceId)
+  const loadHistoryRef = useRef(loadHistory)
+  const loadRef = useRef(load)
+  deviceIdRef.current = deviceId
+  loadHistoryRef.current = loadHistory
+  loadRef.current = load
 
   useEffect(() => { void load().finally(() => setLoading(false)) }, [load])
   useEffect(() => { void loadHistory() }, [loadHistory])
   useEffect(() => {
-    if (!farms.length) return
+    if (!farmIds) { setRealtimeStatus('disconnected'); return }
     const connection = new HubConnectionBuilder()
       .withUrl(hubUrl, { accessTokenFactory: getAccessToken })
       .withAutomaticReconnect().configureLogging(LogLevel.Error).build()
-    const onReadings = (batch: Array<{ sensorDeviceId: number }>) => {
-      if (batch.some(item => item.sensorDeviceId === deviceId)) void loadHistory()
-    }
-    const onAlerts = () => void load()
-    connection.on('SensorReadings', onReadings); connection.on('Alerts', onAlerts); connection.on('PumpStates', onAlerts)
     let disposed = false
+    const onReadings = (batch: Array<{ sensorDeviceId: number }>) => {
+      if (!disposed && batch.some(item => item.sensorDeviceId === deviceIdRef.current)) void loadHistoryRef.current()
+    }
+    const onAlerts = () => { if (!disposed) void loadRef.current() }
+    const joinFarms = async () => {
+      for (const id of farmIds.split(',').map(Number).filter(Number.isFinite)) await connection.invoke('JoinFarm', id)
+    }
+    connection.on('ReceiveSensorReading', onReadings); connection.on('ReceiveAlert', onAlerts); connection.on('PumpStates', onAlerts)
+    connection.onreconnecting(() => { if (!disposed) setRealtimeStatus('reconnecting') })
+    connection.onreconnected(async () => {
+      try { await joinFarms(); if (!disposed) setRealtimeStatus('connected') }
+      catch { if (!disposed) setRealtimeStatus('disconnected') }
+    })
+    connection.onclose(() => { if (!disposed) setRealtimeStatus('disconnected') })
     connection.start().then(async () => {
-      if (!disposed) for (const farm of farms) await connection.invoke('JoinFarm', farm.id).catch(() => undefined)
-    }).catch(() => undefined)
-    return () => { disposed = true; connection.off('SensorReadings', onReadings); connection.off('Alerts', onAlerts); connection.off('PumpStates', onAlerts); void connection.stop() }
-  }, [farms, deviceId, load, loadHistory])
+      if (!disposed) { await joinFarms(); setRealtimeStatus('connected') }
+    }).catch(() => { if (!disposed) setRealtimeStatus('disconnected') })
+    return () => { disposed = true; connection.off('ReceiveSensorReading', onReadings); connection.off('ReceiveAlert', onAlerts); connection.off('PumpStates', onAlerts); void connection.stop() }
+  }, [farmIds])
 
   async function createDevice(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('')
@@ -134,6 +151,7 @@ export function SensorsPage() {
 
   if (loading && !devices.length) return <Loading />
   return <div className="sensors-page">
+    <div className={`realtime-indicator ${realtimeStatus}`} role="status" aria-live="polite"><i />{realtimeStatus === 'connected' ? 'Real-time connected' : realtimeStatus === 'reconnecting' ? 'Reconnecting…' : realtimeStatus === 'connecting' ? 'Connecting…' : 'Real-time disconnected'}</div>
     <PageHeading eyebrow="GIÁM SÁT THỜI GIAN THỰC" title="Trạm cảm biến" description="Theo dõi điều kiện môi trường và ngưỡng cảnh báo theo thửa ruộng." action={<div className="heading-actions">{can('AlertRuleCreate') && <Button variant="secondary" onClick={() => { setRuleForm({ ...ruleForm, fieldId: String(selected?.fieldId ?? fields[0]?.id ?? '') }); setRuleModal(true) }}>Cài ngưỡng</Button>}{user?.role === 'Admin' && <Button onClick={() => setDeviceModal(true)}><Plus size={16} />Cấp thiết bị</Button>}</div>} />
     {error && <div className="notice notice-error"><AlertTriangle size={16} />{error}<button onClick={() => setError('')}><X size={15} /></button></div>}
     <div className="sensor-overview"><div className="sensor-overview-icon"><Cpu size={21} /></div><div><span>THIẾT BỊ ĐANG QUẢN LÝ</span><strong>{devices.length} <small>thiết bị</small></strong></div><i className="overview-separator" /><div className="sensor-overview-icon connected"><Signal size={20} /></div><div><span>ĐANG HOẠT ĐỘNG</span><strong>{devices.filter(item => item.isActive).length} <small>thiết bị</small></strong></div><div className="overview-right"><span className="live-indicator"><i /> SIGNALR LIVE</span></div></div>

@@ -88,26 +88,30 @@ public class AlertService : IAlertService
 
     public async Task<Alert?> MarkSeenAsync(int id)
     {
-        var alert = await _context.Alerts.FindAsync(id);
+        var alert = await _context.Alerts.Include(a => a.SensorDevice).ThenInclude(d => d!.Field)
+            .FirstOrDefaultAsync(a => a.Id == id);
         if (alert == null) return null;
         if (alert.Status == AlertStatuses.New)
         {
             alert.Status = AlertStatuses.Seen;
             alert.SeenAtUtc = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            if (alert.SensorDevice != null) _publisher.QueueAlert(alert.SensorDevice, alert);
         }
         return alert;
     }
 
     public async Task<Alert?> ResolveAsync(int id)
     {
-        var alert = await _context.Alerts.FindAsync(id);
+        var alert = await _context.Alerts.Include(a => a.SensorDevice).ThenInclude(d => d!.Field)
+            .FirstOrDefaultAsync(a => a.Id == id);
         if (alert == null) return null;
         if (alert.Status != AlertStatuses.Resolved)
         {
             alert.Status = AlertStatuses.Resolved;
             alert.ResolvedAtUtc = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            if (alert.SensorDevice != null) _publisher.QueueAlert(alert.SensorDevice, alert);
         }
         return alert;
     }

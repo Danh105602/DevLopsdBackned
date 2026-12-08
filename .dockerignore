@@ -1,0 +1,17 @@
+.git
+.vs
+.tools
+bin/
+obj/
+Logs/
+logs/
+Output/
+Firmware/
+Tools/
+*.docx
+*.pptx
+*.user
+*.suo
+appsettings.Development.json
+Frontend/smart-agriculture-ui/node_modules/
+Frontend/smart-agriculture-ui/dist/

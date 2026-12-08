@@ -3,7 +3,7 @@ import { clearAuth, storedRefreshToken } from './auth'
 
 type RetryConfig = InternalAxiosRequestConfig & { _retried?: boolean }
 
-const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5269/api'
+const baseURL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5269/api' : '/api')
 export const api = axios.create({ baseURL, headers: { 'Content-Type': 'application/json' } })
 let accessToken: string | null = null
 let refreshInFlight: Promise<string> | null = null

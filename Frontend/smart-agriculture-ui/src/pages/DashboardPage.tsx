@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, BellRing, CalendarDays, ChevronDown, CircleCheck, CloudSun, Flower2, Leaf, Plus, Sprout, Tractor, Wheat } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
-import { api, errorMessage } from '../lib/api'
+import { api, errorMessage, getAccessToken } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { Button, Loading, PageHeading } from '../components/Primitives'
 import type { Alert, AuditLog, DashboardCare, DashboardHarvest, DashboardOverview, DashboardPests, Farm } from '../types'
@@ -11,6 +12,7 @@ import { useLanguage } from '../context/LanguageContext'
 function fmt(language: 'vi' | 'en') { return new Intl.NumberFormat(language === 'en' ? 'en-US' : 'vi-VN') }
 function dateValue(value: string) { return new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`) }
 function friendlyDate(date: Date, language: 'vi' | 'en') { return date.toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN', { day: 'numeric', month: 'short' }) }
+const hubUrl = import.meta.env.VITE_HUB_URL || (import.meta.env.DEV ? 'http://localhost:5269/hubs/farms' : '/hubs/farms')
 export function DashboardPage() {
   const { user } = useAuth()
   const { language, t } = useLanguage()
@@ -27,6 +29,7 @@ export function DashboardPage() {
   const [farmId, setFarmId] = useState('')
   const [audit, setAudit] = useState<AuditLog[]>([])
   const [admin, setAdmin] = useState<{ totalUserCount: number; auditActionsToday: number } | null>(null)
+  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'reconnecting' | 'disconnected'>('connecting')
   useEffect(() => {
     let active = true
     setLoading(true); setError('')
@@ -59,11 +62,35 @@ export function DashboardPage() {
     }).finally(() => active && setLoading(false))
     return () => { active = false }
   }, [farmId, user?.role])
+  const farmIds = farms.map(farm => farm.id).join(',')
+  useEffect(() => {
+    if (!farmIds) { setRealtimeStatus('disconnected'); return }
+    const connection = new HubConnectionBuilder()
+      .withUrl(hubUrl, { accessTokenFactory: getAccessToken })
+      .withAutomaticReconnect().configureLogging(LogLevel.Error).build()
+    let disposed = false
+    const reloadAlerts = () => { if (!disposed) void api.get<Alert[]>('/alerts').then(({ data }) => { if (!disposed) setAlerts(data) }).catch(() => undefined) }
+    const joinFarms = async () => {
+      for (const id of farmIds.split(',').map(Number).filter(Number.isFinite)) await connection.invoke('JoinFarm', id)
+    }
+    connection.on('ReceiveAlert', reloadAlerts)
+    connection.onreconnecting(() => { if (!disposed) setRealtimeStatus('reconnecting') })
+    connection.onreconnected(async () => {
+      try { await joinFarms(); if (!disposed) { setRealtimeStatus('connected'); reloadAlerts() } }
+      catch { if (!disposed) setRealtimeStatus('disconnected') }
+    })
+    connection.onclose(() => { if (!disposed) setRealtimeStatus('disconnected') })
+    connection.start().then(async () => {
+      if (!disposed) { await joinFarms(); setRealtimeStatus('connected') }
+    }).catch(() => { if (!disposed) setRealtimeStatus('disconnected') })
+    return () => { disposed = true; connection.off('ReceiveAlert', reloadAlerts); void connection.stop() }
+  }, [farmIds])
   const chartData = useMemo(() => harvest?.byMonth?.map(m => ({ month: new Date(m.year, m.month - 1, 1).toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN', { month: 'short' }), kg: Math.round(m.quantityKg) })) ?? [], [harvest, language])
   const activeAlerts = alerts.filter(a => a.status !== 'Resolved').slice(0, 4)
   const first = user?.username?.split(/[._ -]/)[0] ?? (language === 'en' ? 'there' : 'bạn')
   if (loading && !overview) return <Loading />
   return <div className="dashboard-page">
+    <div className={`realtime-indicator ${realtimeStatus}`} role="status" aria-live="polite"><i />{realtimeStatus === 'connected' ? 'Real-time connected' : realtimeStatus === 'reconnecting' ? 'Reconnecting…' : realtimeStatus === 'connecting' ? 'Connecting…' : 'Real-time disconnected'}</div>
     <PageHeading eyebrow={new Date().toLocaleDateString(language === 'en' ? 'en-US' : 'vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toLocaleUpperCase()} title={<>{language === 'en' ? `Hello ${first}, ` : `Chào ${first}, `}<span className="heading-accent">{language === 'en' ? 'how is the season going?' : 'mùa vụ thế nào?'}</span></>} description={t('Đây là những gì đang diễn ra tại nông trại của bạn.')} action={<div className="heading-actions"><label className="select-wrap"><CalendarDays size={16} /><select aria-label={t('Khoảng thời gian')}><option>{t('12 tháng gần nhất')}</option></select><ChevronDown size={14} /></label>{user?.role === 'Admin' && <label className="select-wrap"><Tractor size={16} /><select value={farmId} onChange={e => setFarmId(e.target.value)}><option value="">{t('Tất cả nông trại')}</option>{farms.map(f => <option value={f.id} key={f.id}>{f.name}</option>)}</select><ChevronDown size={14} /></label>}<Button onClick={() => window.location.assign('/plantings')}><Plus size={16} />{t('Tạo vụ mùa')}</Button></div>} />
     {error && <div className="notice notice-error">{error}</div>}
     <div className="greeting-banner"><div className="banner-copy"><div className="banner-kicker"><span className="sun-dot" /> {t('TỔNG QUAN NÔNG TRẠI')}</div><h2>{language === 'en' ? <>A good day to<br /><em>care for your crops.</em></> : <>Một ngày tốt lành để<br /><em>chăm sóc mùa màng.</em></>}</h2><p>{t('Theo dõi tiến độ và giữ mọi thứ phát triển đúng nhịp.')}</p><Link to="/care" className="banner-link">{t('Xem lịch chăm sóc')} <ArrowRight size={16} /></Link></div><div className="banner-art"><div className="sun-disc" /><div className="hill hill-back" /><div className="hill hill-front" /><div className="crop crop-a"><i /><i /><i /><i /></div><div className="crop crop-b"><i /><i /><i /></div><div className="crop crop-c"><i /><i /><i /><i /></div><span className="art-label">GROW WITH CARE</span></div><div className="banner-stamp"><Sprout size={17} /><span>SEASON<br /><b>2026</b></span></div></div>

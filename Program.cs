@@ -1,17 +1,23 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Npgsql;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Serilog;
 
 using WebApplication1.Authorization;
 using WebApplication1.Data;
 using WebApplication1.Middleware;
+using WebApplication1.Models;
 using WebApplication1.Repositories;
 using WebApplication1.Services;
+
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 // ========================================
 // 1. SERILOG INITIAL CONFIGURATION
@@ -24,6 +30,19 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+
+    var renderPort = Environment.GetEnvironmentVariable("PORT");
+    if (!string.IsNullOrWhiteSpace(renderPort))
+    {
+        builder.WebHost.UseUrls($"http://0.0.0.0:{renderPort}");
+    }
+
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
 
     // ========================================
     // 2. SERILOG CONFIGURATION
@@ -47,11 +66,17 @@ try
 
     // Frontend origins are configurable for deployment. Vite's local origin
     // is included for development; do not use a wildcard with bearer tokens.
-    var frontendOrigins = builder.Configuration
+    var frontendOrigins = (builder.Configuration
         .GetSection("Frontend:AllowedOrigins")
-        .Get<string[]>() ?? ["http://localhost:5173"];
+        .Get<string[]>() ?? ["http://localhost:5173"]).ToList();
+    var renderExternalUrl = Environment.GetEnvironmentVariable("RENDER_EXTERNAL_URL");
+    if (!string.IsNullOrWhiteSpace(renderExternalUrl) &&
+        !frontendOrigins.Contains(renderExternalUrl, StringComparer.OrdinalIgnoreCase))
+    {
+        frontendOrigins.Add(renderExternalUrl.TrimEnd('/'));
+    }
     builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
-        policy.WithOrigins(frontendOrigins)
+        policy.WithOrigins(frontendOrigins.ToArray())
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()));
@@ -60,17 +85,33 @@ try
     // 4. DATABASE CONFIGURATION
     // ========================================
 
-    var connectionString =
-        builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? throw new InvalidOperationException(
-            "DefaultConnection chưa được cấu hình trong appsettings.json!");
+    var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+    var connectionString = !string.IsNullOrWhiteSpace(databaseUrl)
+        ? databaseUrl
+        : builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException(
+                "DATABASE_URL hoặc DefaultConnection chưa được cấu hình!");
+
+    var isPostgres =
+        connectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        connectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase) ||
+        connectionString.Contains("Host=", StringComparison.OrdinalIgnoreCase);
 
     // Cho phép lấy thông tin HTTP Request
     // phục vụ Audit Log
     builder.Services.AddHttpContextAccessor();
 
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlServer(connectionString));
+    {
+        if (isPostgres)
+        {
+            options.UseNpgsql(NormalizePostgresConnectionString(connectionString));
+        }
+        else
+        {
+            options.UseSqlServer(connectionString);
+        }
+    });
 
     var openAiApiKey = builder.Configuration[$"{PlantAssistantOptions.SectionName}:ApiKey"];
     if (string.IsNullOrWhiteSpace(openAiApiKey))
@@ -292,6 +333,43 @@ try
 
     var app = builder.Build();
 
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.EnsureCreatedAsync();
+            Log.Information("PostgreSQL schema ensured.");
+        }
+
+        var seedUsername = builder.Configuration["SeedAdmin:Username"]?.Trim();
+        var seedPassword = builder.Configuration["SeedAdmin:Password"];
+        var seedEmail = builder.Configuration["SeedAdmin:Email"]?.Trim();
+        if (!string.IsNullOrWhiteSpace(seedUsername) && !string.IsNullOrWhiteSpace(seedPassword))
+        {
+            var exists = await db.Users.AnyAsync(u => u.Username == seedUsername);
+            if (!exists)
+            {
+                using var hmac = new HMACSHA512();
+                db.Users.Add(new User
+                {
+                    Username = seedUsername,
+                    Email = string.IsNullOrWhiteSpace(seedEmail) ? $"{seedUsername}@smartfarm.local" : seedEmail,
+                    FullName = "System Administrator",
+                    PasswordHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(seedPassword)),
+                    PasswordSalt = hmac.Key,
+                    Role = "Admin",
+                    CreatedAt = DateTime.UtcNow,
+                    IsActive = true
+                });
+                await db.SaveChangesAsync();
+                Log.Information("Seeded initial Admin user: {Username}", seedUsername);
+            }
+        }
+    }
+
+    app.UseForwardedHeaders();
+
     // ========================================
     // 10. GLOBAL EXCEPTION HANDLING
     // ========================================
@@ -321,10 +399,16 @@ try
     });
 
     // ========================================
-    // 13. HTTPS REDIRECTION
+    // 13. HTTPS REDIRECTION & STATIC FRONTEND
     // ========================================
 
-    app.UseHttpsRedirection();
+    if (string.IsNullOrWhiteSpace(renderPort))
+    {
+        app.UseHttpsRedirection();
+    }
+
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
 
     // ========================================
     // 14. AUTHENTICATION
@@ -344,8 +428,16 @@ try
     // 16. MAP CONTROLLERS
     // ========================================
 
+    app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
     app.MapControllers();
     app.MapHub<WebApplication1.Hubs.FarmHub>("/hubs/farms");
+
+    var webRoot = app.Environment.WebRootPath
+        ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
+    if (File.Exists(Path.Combine(webRoot, "index.html")))
+    {
+        app.MapFallbackToFile("index.html");
+    }
 
     // ========================================
     // 17. APPLICATION START
@@ -366,4 +458,27 @@ catch (Exception ex)
 finally
 {
     Log.CloseAndFlush();
+}
+
+static string NormalizePostgresConnectionString(string raw)
+{
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var csb = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : string.Empty,
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        SslMode = SslMode.Prefer
+    };
+
+    return csb.ConnectionString;
 }

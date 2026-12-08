@@ -22,8 +22,10 @@ public class SensorRealtimePublisher : BackgroundService
     public void QueueReading(SensorDevice device, SensorReading reading)
     {
         if (device.Field == null) return;
-        _queue.Enqueue(new Event(device.Field.FarmId, "SensorReadings", device.Id, reading.Id, new
+        _queue.Enqueue(new Event(device.Field.FarmId, "ReceiveSensorReading", device.Id, reading.Id, new
         {
+            FarmId = device.Field.FarmId,
+            FieldId = device.FieldId,
             reading.Id,
             SensorDeviceId = device.Id,
             reading.MessageId,
@@ -40,9 +42,10 @@ public class SensorRealtimePublisher : BackgroundService
     public void QueueAlert(SensorDevice device, Alert alert)
     {
         if (device.Field == null) return;
-        _queue.Enqueue(new Event(device.Field.FarmId, "Alerts", device.Id, alert.Id, new AlertDto
+        _queue.Enqueue(new Event(device.Field.FarmId, "ReceiveAlert", device.Id, alert.Id, new AlertDto
         {
             Id = alert.Id,
+            FarmId = device.Field.FarmId,
             AlertRuleId = alert.AlertRuleId,
             SensorDeviceId = device.Id,
             SensorReadingId = alert.SensorReadingId,
@@ -87,7 +90,7 @@ public class SensorRealtimePublisher : BackgroundService
                 foreach (var namedBatch in farmBatch.GroupBy(e => e.Name))
                 {
                     var latest = namedBatch
-                        .GroupBy(e => namedBatch.Key is "SensorReadings" or "PumpStates" ? e.DeviceId : (int)e.Key)
+                        .GroupBy(e => namedBatch.Key is "ReceiveSensorReading" or "PumpStates" ? e.DeviceId : (int)e.Key)
                         .Select(g => g.Last().Payload)
                         .ToList();
                     try
