@@ -53,7 +53,7 @@ export function SettingsPage() {
   }
 
   const username = account.username ?? account.Username ?? user?.username ?? '—'
-  const email = account.email ?? account.Email ?? user?.email ?? 'Chưa có email trong thông tin phiên'
+  const email = account.email ?? account.Email ?? user?.email ?? t('Chưa có email trong thông tin phiên')
   const role = account.role ?? account.Role ?? user?.role ?? 'Farmer'
 
   return <div className="settings-page">
@@ -77,7 +77,7 @@ export function SettingsPage() {
           <SettingRow icon={Bell} title="Cảnh báo IoT" detail="Ưu tiên theo dõi cảnh báo cảm biến"><Toggle checked={notifications.iot} onChange={value => saveNotifications({ ...notifications, iot: value })} /></SettingRow>
           <SettingRow icon={CircleHelp} title="Lịch chăm sóc" detail="Ưu tiên theo dõi việc đến hạn và quá hạn"><Toggle checked={notifications.care} onChange={value => saveNotifications({ ...notifications, care: value })} /></SettingRow>
           <Notice>Các tùy chọn được lưu trên thiết bị. Hệ thống hiện chưa gửi thông báo đẩy; cảnh báo vẫn xem tại mục Cảnh báo.</Notice>
-          {saved && <div className="settings-saved"><Check size={15} />Đã lưu tùy chọn</div>}
+          {saved && <div className="settings-saved"><Check size={15} />{t('Đã lưu tùy chọn')}</div>}
         </SettingsSection>}
         {activeTab === 'security' && <SettingsSection title="Bảo mật tài khoản" description="Phiên đăng nhập được bảo vệ bằng access token và refresh token.">
           <div className="settings-info-grid"><Info label={t('Tài khoản')} value={username} /><Info label={t('Thời hạn refresh token')} value={language === 'en' ? '7 days' : '7 ngày'} /><Info label={t('Access token')} value={language === 'en' ? '15 minutes, refreshed automatically while active' : '15 phút, tự làm mới khi đang sử dụng'} /></div>
@@ -92,7 +92,7 @@ export function SettingsPage() {
           <Notice>Đổi tên ứng dụng, logo và đơn vị đo cần API cấu hình hệ thống; hiện các giá trị này đang cố định.</Notice>
         </SettingsSection>}
         {activeTab === 'users' && isAdmin && <SettingsSection title="Quản lý người dùng" description="Chỉ Admin được xem và quản lý tài khoản hệ thống.">
-          <div className="settings-link-card"><span className="settings-row-icon"><Users size={18} /></span><div><strong>Tài khoản người dùng</strong><small>Xem danh sách, vai trò và trạng thái người dùng.</small></div><Link to="/users">Mở quản lý <ChevronRight size={15} /></Link></div>
+          <div className="settings-link-card"><span className="settings-row-icon"><Users size={18} /></span><div><strong>{t('Tài khoản người dùng')}</strong><small>{t('Xem danh sách, vai trò và trạng thái người dùng.')}</small></div><Link to="/users">{t('Mở quản lý')} <ChevronRight size={15} /></Link></div>
         </SettingsSection>}
       </section>
     </div>

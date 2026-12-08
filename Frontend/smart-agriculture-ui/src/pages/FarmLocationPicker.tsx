@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { CheckCircle2, ChevronDown, ChevronUp, Crosshair, ExternalLink, Loader2, LocateFixed, MapPin, Minus, Plus, Search, X } from 'lucide-react'
 import { api, errorMessage } from '../lib/api'
+import { useLanguage } from '../context/LanguageContext'
 
 type Point = { latitude: number; longitude: number }
 type LocationSuggestion = Point & { displayName: string; placeId?: string }
@@ -60,6 +61,7 @@ export function FarmLocationPicker({
   onChange: (value: LocationValue) => void
   required?: boolean
 }) {
+  const { t, tr } = useLanguage()
   const [query, setQuery] = useState(value)
   const [point, setPoint] = useState<Point>(latitude != null && longitude != null ? { latitude, longitude } : DEFAULT_POINT)
   const [center, setCenter] = useState<Point>(point)
@@ -309,7 +311,7 @@ export function FarmLocationPicker({
             maxLength={200}
             autoComplete="off"
             value={query}
-            placeholder="Nhập xã/phường, quận/huyện, tỉnh (VD: Hòa Vang, Đà Nẵng)..."
+            placeholder={t('Nhập xã/phường, quận/huyện, tỉnh (VD: Hòa Vang, Đà Nẵng)...')}
             onFocus={() => {
               if (suggestions.length > 0 || hasSearched) setDropdownOpen(true)
             }}
@@ -351,7 +353,7 @@ export function FarmLocationPicker({
             disabled={busy || query.trim().length < 2}
             onClick={() => void runSearch(query)}
           >
-            {busy ? <Loader2 size={14} className="farm-spin" /> : 'Tìm'}
+            {busy ? <Loader2 size={14} className="farm-spin" /> : t('Tìm')}
           </button>
         </div>
 
@@ -360,7 +362,7 @@ export function FarmLocationPicker({
             {busy && (
               <div className="farm-suggestion-state">
                 <Loader2 size={14} className="farm-spin" />
-                <span>Đang tìm gợi ý địa điểm tại Việt Nam...</span>
+                <span>{t('Đang tìm gợi ý địa điểm tại Việt Nam...')}</span>
               </div>
             )}
             {!busy &&
@@ -386,7 +388,10 @@ export function FarmLocationPicker({
               })}
             {!busy && hasSearched && suggestions.length === 0 && (
               <div className="farm-suggestion-empty">
-                Không thấy kết quả khớp chính xác. Thử nhập ngắn hơn (ví dụ: <b>Đức Trọng, Lâm Đồng</b>) hoặc bấm trực tiếp vào bản đồ bên dưới.
+                {tr(
+                  'Không thấy kết quả khớp chính xác. Thử nhập ngắn hơn (ví dụ: Đức Trọng, Lâm Đồng) hoặc bấm trực tiếp vào bản đồ bên dưới.',
+                  'No exact match found. Try a shorter query (e.g., Duc Trong, Lam Dong) or tap directly on the map below.',
+                )}
               </div>
             )}
           </div>
@@ -396,7 +401,7 @@ export function FarmLocationPicker({
       <div className="farm-quick-row">
         <button type="button" className="farm-gps-btn" disabled={locating} onClick={handleUseGps}>
           {locating ? <Loader2 size={14} className="farm-spin" /> : <LocateFixed size={14} />}
-          <span>{locating ? 'Đang định vị...' : 'Vị trí hiện tại (GPS)'}</span>
+          <span>{locating ? t('Đang định vị...') : t('Vị trí hiện tại (GPS)')}</span>
         </button>
         <div className="farm-quick-chips" aria-label="Gợi ý nhanh khu vực">
           {QUICK_REGIONS.map(region => (
@@ -422,19 +427,19 @@ export function FarmLocationPicker({
           {reversing ? (
             <>
               <Loader2 size={14} className="farm-spin" />
-              <span>Đang lấy tên địa chỉ từ bản đồ...</span>
+              <span>{t('Đang lấy tên địa chỉ từ bản đồ...')}</span>
             </>
           ) : selected ? (
             <>
               <CheckCircle2 size={15} />
               <span>
-                Đã chốt tọa độ: <b>{latitude.toFixed(5)}, {longitude.toFixed(5)}</b>
+                {t('Đã chốt tọa độ:')} <b>{latitude.toFixed(5)}, {longitude.toFixed(5)}</b>
               </span>
             </>
           ) : (
             <>
               <MapPin size={15} />
-              <span>Chọn 1 gợi ý ở trên, bấm GPS, hoặc chạm vào bản đồ để chốt vị trí.</span>
+              <span>{t('Chọn 1 gợi ý ở trên, bấm GPS, hoặc chạm vào bản đồ để chốt vị trí.')}</span>
             </>
           )}
         </div>
@@ -452,7 +457,7 @@ export function FarmLocationPicker({
           )}
           <button type="button" className="farm-map-toggle" onClick={() => setShowMap(v => !v)}>
             {showMap ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            <span>{showMap ? 'Thu gọn bản đồ' : 'Mở bản đồ'}</span>
+            <span>{showMap ? t('Thu gọn bản đồ') : t('Mở bản đồ')}</span>
           </button>
         </div>
       </div>
@@ -503,10 +508,10 @@ export function FarmLocationPicker({
                 <Crosshair size={15} />
               </button>
             </div>
-            <div className="farm-map-banner">Chạm vào bản đồ hoặc kéo ghim đỏ để chọn chính xác khu đất</div>
+            <div className="farm-map-banner">{t('Chạm vào bản đồ hoặc kéo ghim đỏ để chọn chính xác khu đất')}</div>
             <span className="farm-map-attribution">© OpenStreetMap</span>
           </div>
-          {placeId && <small className="farm-place-id">Mã địa điểm: {placeId}</small>}
+          {placeId && <small className="farm-place-id">{t('Mã địa điểm:')} {placeId}</small>}
         </div>
       )}
     </div>

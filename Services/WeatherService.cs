@@ -145,11 +145,21 @@ public sealed class WeatherService : IWeatherService
 
     public async Task<WeatherResponseDto?> GetFarmWeatherAsync(int farmId, string farmName, string location, double latitude, double longitude, CancellationToken cancellationToken)
     {
-        var cacheKey = $"weather:{latitude:F4}:{longitude:F4}";
+        var keyCoords = $"{latitude.ToString("F2", CultureInfo.InvariantCulture)}:{longitude.ToString("F2", CultureInfo.InvariantCulture)}";
+        var cacheKey = $"weather:{keyCoords}";
+        var staleKey = $"weather-stale:{keyCoords}";
         if (!_cache.TryGetValue<WeatherPayload>(cacheKey, out var payload) || payload is null)
         {
-            payload = await FetchForecastAsync(latitude, longitude, cancellationToken);
-            _cache.Set(cacheKey, payload, TimeSpan.FromMinutes(20));
+            try
+            {
+                payload = await FetchForecastWithFallbackAsync(latitude, longitude, cancellationToken);
+                _cache.Set(cacheKey, payload, TimeSpan.FromMinutes(30));
+                _cache.Set(staleKey, payload, TimeSpan.FromHours(24));
+            }
+            catch when (_cache.TryGetValue<WeatherPayload>(staleKey, out var stale) && stale is not null)
+            {
+                payload = stale;
+            }
         }
 
         return new WeatherResponseDto
@@ -165,11 +175,165 @@ public sealed class WeatherService : IWeatherService
         };
     }
 
-    private async Task<(double Latitude, double Longitude)?> GeocodeAsync(string location, CancellationToken cancellationToken)
+    private async Task<WeatherPayload> FetchForecastWithFallbackAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
-        var first = (await SearchLocationsAsync(location, cancellationToken)).FirstOrDefault();
-        return first is null ? null : (first.Latitude, first.Longitude);
+        // Primary: MET Norway Locationforecast (free, reliable on shared cloud IPs like Render)
+        try
+        {
+            return await FetchMetNorwayForecastAsync(latitude, longitude, cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
+        {
+            // Fallback: Open-Meteo
+        }
+
+        return await FetchOpenMeteoForecastAsync(latitude, longitude, cancellationToken);
     }
+
+    private async Task<WeatherPayload> FetchMetNorwayForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        var url = $"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={latitude.ToString("F4", CultureInfo.InvariantCulture)}&lon={longitude.ToString("F4", CultureInfo.InvariantCulture)}";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+
+        var series = document.RootElement.GetProperty("properties").GetProperty("timeseries");
+        if (series.GetArrayLength() == 0)
+            throw new JsonException("MET Norway returned empty timeseries.");
+
+        var offsetHours = Math.Clamp((int)Math.Round(longitude / 15.0), -12, 14);
+        var tzOffset = TimeSpan.FromHours(offsetHours);
+        var timezoneLabel = offsetHours == 7 ? "Asia/Ho_Chi_Minh" : $"UTC{(offsetHours >= 0 ? "+" : "")}{offsetHours}";
+
+        var first = series[0];
+        var firstData = first.GetProperty("data");
+        var firstInstant = firstData.GetProperty("instant").GetProperty("details");
+        var firstSymbol = ExtractMetSymbol(firstData);
+        var firstCode = MapMetSymbolToWmo(firstSymbol);
+        var firstPrecip = ExtractMetPrecip(firstData, prefer1h: true);
+
+        var dayBuckets = new SortedDictionary<DateOnly, MetDayAccumulator>();
+        foreach (var entry in series.EnumerateArray())
+        {
+            if (!DateTimeOffset.TryParse(entry.GetProperty("time").GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var utcTime))
+                continue;
+            var localDate = DateOnly.FromDateTime(utcTime.ToOffset(tzOffset).DateTime);
+            if (!dayBuckets.TryGetValue(localDate, out var acc))
+            {
+                if (dayBuckets.Count >= 7) continue;
+                acc = new MetDayAccumulator();
+                dayBuckets[localDate] = acc;
+            }
+
+            var data = entry.GetProperty("data");
+            var details = data.GetProperty("instant").GetProperty("details");
+            var temp = OptionalNumber(details, "air_temperature");
+            var windKmh = OptionalNumber(details, "wind_speed") * 3.6;
+            var symbol = ExtractMetSymbol(data);
+            var code = MapMetSymbolToWmo(symbol);
+            var precip = ExtractMetPrecip(data, prefer1h: true);
+
+            acc.Add(temp, windKmh, precip, code, symbol);
+        }
+
+        var forecast = new List<WeatherForecastDayDto>();
+        foreach (var (date, acc) in dayBuckets)
+        {
+            var repCode = acc.RepresentativeCode;
+            forecast.Add(new WeatherForecastDayDto
+            {
+                Date = date,
+                MinimumTemperatureC = Math.Round(acc.MinTemp, 1),
+                MaximumTemperatureC = Math.Round(acc.MaxTemp, 1),
+                PrecipitationMm = Math.Round(acc.TotalPrecipMm, 1),
+                RainProbabilityPercent = acc.RainProbabilityPercent,
+                MaximumWindSpeedKmh = Math.Round(acc.MaxWindKmh, 1),
+                WeatherCode = repCode,
+                Description = Describe(repCode)
+            });
+        }
+
+        var todayRainProb = forecast.FirstOrDefault()?.RainProbabilityPercent ?? EstimateRainProbability(firstSymbol, firstPrecip);
+
+        return new WeatherPayload
+        {
+            Timezone = timezoneLabel,
+            RetrievedAtUtc = DateTime.UtcNow,
+            Current = new WeatherCurrentDto
+            {
+                TemperatureC = Math.Round(OptionalNumber(firstInstant, "air_temperature"), 1),
+                HumidityPercent = (int)Math.Round(OptionalNumber(firstInstant, "relative_humidity")),
+                PrecipitationMm = Math.Round(firstPrecip, 1),
+                RainProbabilityPercent = todayRainProb,
+                WindSpeedKmh = Math.Round(OptionalNumber(firstInstant, "wind_speed") * 3.6, 1),
+                WeatherCode = firstCode,
+                Description = Describe(firstCode)
+            },
+            Forecast = forecast
+        };
+    }
+
+    private static string ExtractMetSymbol(JsonElement data)
+    {
+        foreach (var horizon in new[] { "next_1_hours", "next_6_hours", "next_12_hours" })
+        {
+            if (data.TryGetProperty(horizon, out var block) &&
+                block.TryGetProperty("summary", out var summary) &&
+                summary.TryGetProperty("symbol_code", out var sym) &&
+                sym.ValueKind == JsonValueKind.String)
+            {
+                return sym.GetString() ?? string.Empty;
+            }
+        }
+        return string.Empty;
+    }
+
+    private static double ExtractMetPrecip(JsonElement data, bool prefer1h)
+    {
+        var horizons = prefer1h ? new[] { "next_1_hours", "next_6_hours" } : new[] { "next_6_hours", "next_1_hours" };
+        foreach (var horizon in horizons)
+        {
+            if (data.TryGetProperty(horizon, out var block) &&
+                block.TryGetProperty("details", out var details) &&
+                details.TryGetProperty("precipitation_amount", out var p) &&
+                p.ValueKind == JsonValueKind.Number)
+            {
+                return p.GetDouble();
+            }
+        }
+        return 0;
+    }
+
+    private static int MapMetSymbolToWmo(string symbol)
+    {
+        var s = symbol.ToLowerInvariant();
+        if (s.Contains("thunder")) return 95;
+        if (s.Contains("snow") || s.Contains("sleet")) return 71;
+        if (s.Contains("heavyrainshowers") || s.Contains("rainshowers")) return 80;
+        if (s.Contains("heavyrain")) return 65;
+        if (s.Contains("lightrain")) return 51;
+        if (s.Contains("rain")) return 61;
+        if (s.Contains("fog")) return 45;
+        if (s.StartsWith("cloudy")) return 3;
+        if (s.StartsWith("partlycloudy")) return 2;
+        if (s.StartsWith("fair")) return 1;
+        if (s.StartsWith("clearsky")) return 0;
+        return 2;
+    }
+
+    private static int EstimateRainProbability(string symbol, double precipMm)
+    {
+        var s = symbol.ToLowerInvariant();
+        if (precipMm >= 5 || s.Contains("heavyrain") || s.Contains("thunder")) return 90;
+        if (precipMm >= 1 || s.Contains("rain")) return 75;
+        if (precipMm > 0 || s.Contains("lightrain") || s.Contains("sleet")) return 55;
+        if (s.StartsWith("cloudy")) return 25;
+        if (s.StartsWith("partlycloudy")) return 15;
+        return 5;
+    }
+
+    private static double OptionalNumber(JsonElement obj, string prop) =>
+        obj.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.Number ? el.GetDouble() : 0;
 
     private static void AddPart(JsonElement item, string propertyName, List<string> parts)
     {
@@ -180,7 +344,7 @@ public sealed class WeatherService : IWeatherService
         }
     }
 
-    private async Task<WeatherPayload> FetchForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    private async Task<WeatherPayload> FetchOpenMeteoForecastAsync(double latitude, double longitude, CancellationToken cancellationToken)
     {
         var url = $"https://api.open-meteo.com/v1/forecast?latitude={latitude.ToString(CultureInfo.InvariantCulture)}&longitude={longitude.ToString(CultureInfo.InvariantCulture)}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&forecast_days=7&timezone=auto";
         using var response = await _httpClient.GetAsync(url, cancellationToken);
@@ -200,7 +364,7 @@ public sealed class WeatherService : IWeatherService
 
         for (var i = 0; i < dates.GetArrayLength(); i++)
         {
-            var code = weatherCodes[i].GetInt32();
+            var code = Integer(weatherCodes[i]);
             forecast.Add(new WeatherForecastDayDto
             {
                 Date = DateOnly.Parse(dates[i].GetString()!, CultureInfo.InvariantCulture),
@@ -214,7 +378,7 @@ public sealed class WeatherService : IWeatherService
             });
         }
 
-        var currentCode = current.GetProperty("weather_code").GetInt32();
+        var currentCode = Integer(current.GetProperty("weather_code"));
         var todayProbability = forecast.FirstOrDefault()?.RainProbabilityPercent ?? 0;
         return new WeatherPayload
         {
@@ -232,6 +396,43 @@ public sealed class WeatherService : IWeatherService
             },
             Forecast = forecast
         };
+    }
+
+    private sealed class MetDayAccumulator
+    {
+        public double MinTemp { get; private set; } = double.MaxValue;
+        public double MaxTemp { get; private set; } = double.MinValue;
+        public double MaxWindKmh { get; private set; }
+        public double TotalPrecipMm { get; private set; }
+        public int RainProbabilityPercent { get; private set; }
+        public int RepresentativeCode { get; private set; } = 2;
+        private int _severityRank = -1;
+
+        public void Add(double temp, double windKmh, double precipMm, int code, string symbol)
+        {
+            if (temp < MinTemp) MinTemp = temp;
+            if (temp > MaxTemp) MaxTemp = temp;
+            if (windKmh > MaxWindKmh) MaxWindKmh = windKmh;
+            TotalPrecipMm += Math.Max(0, precipMm);
+            var prob = EstimateRainProbability(symbol, precipMm);
+            if (prob > RainProbabilityPercent) RainProbabilityPercent = prob;
+
+            var rank = code switch
+            {
+                >= 95 => 6,
+                >= 80 => 5,
+                >= 61 => 4,
+                >= 51 => 3,
+                45 or 48 => 2,
+                3 => 1,
+                _ => 0
+            };
+            if (rank > _severityRank)
+            {
+                _severityRank = rank;
+                RepresentativeCode = code;
+            }
+        }
     }
 
     private static List<WeatherAdvisoryDto> BuildAdvisories(WeatherCurrentDto current, List<WeatherForecastDayDto> forecast)

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, CalendarDays, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSun, Droplets, MapPin, RefreshCw, Sun, Wind } from 'lucide-react'
 import { api, errorMessage } from '../lib/api'
 import { Button, Empty, Loading, PageHeading } from '../components/Primitives'
@@ -58,7 +59,8 @@ export function WeatherPage() {
     api.get<Farm[]>('/farm').then(({ data }) => {
       const list = Array.isArray(data) ? data : []
       setFarms(list)
-      setFarmId(current => current && list.some(farm => farm.id === current) ? current : list[0]?.id ?? null)
+      const preferred = list.find(farm => farm.latitude != null && farm.longitude != null) ?? list[0]
+      setFarmId(current => current && list.some(farm => farm.id === current) ? current : preferred?.id ?? null)
     }).catch(e => setError(errorMessage(e))).finally(() => setLoadingFarms(false))
   }, [])
 
@@ -84,14 +86,14 @@ export function WeatherPage() {
 
   return <div className="weather-page">
     <PageHeading eyebrow={t('THỜI TIẾT NÔNG TRẠI')} title={t('Thời tiết')} description={t('Theo dõi điều kiện hiện tại và dự báo để chủ động lên kế hoạch chăm sóc cây trồng.')} action={<Button variant="secondary" onClick={() => void loadWeather()} disabled={loadingWeather || !farmId}><RefreshCw size={15} />{t('Làm mới')}</Button>} />
-    {error && <div className="notice notice-error" role="alert">{error}</div>}
+    {error && <div className="notice notice-error weather-error-bar" role="alert"><span>{error}</span><Link to="/farms" className="button button-secondary">{t('Cập nhật địa điểm nông trại')}</Link></div>}
     {loadingFarms ? <section className="panel"><Loading /></section> : farms.length === 0 ? <section className="panel"><Empty title={t('Chưa có nông trại')} detail={t('Thêm nông trại để xem thời tiết theo địa điểm.')} /></section> : <>
       <section className="weather-toolbar panel"><label><span>{t('Nông trại')}</span><select value={farmId ?? ''} onChange={event => setFarmId(Number(event.target.value))}>{farms.map(farm => <option key={farm.id} value={farm.id}>{farm.name}{(farm.address || farm.location) ? ` · ${farm.address || farm.location}` : ''}</option>)}</select></label><div className="weather-location"><MapPin size={16} /><span>{selectedFarm?.address || selectedFarm?.location || t('Chưa có địa điểm')}{selectedFarm?.latitude != null && selectedFarm.longitude != null && <small>{selectedFarm.latitude.toFixed(5)}, {selectedFarm.longitude.toFixed(5)}</small>}</span></div></section>
       {loadingWeather ? <section className="panel"><Loading /></section> : weather ? <>
         <section className="weather-hero panel"><div className="weather-hero-main"><div className="weather-overline"><span className="weather-live-dot" />{t('THỜI TIẾT HIỆN TẠI')}<span>· {weather.farmName}</span></div><div className="weather-now"><div className="weather-symbol"><WeatherIcon code={weather.current.weatherCode} size={37} /></div><div><strong>{Math.round(weather.current.temperatureC)}°</strong><span>{weatherText(weather.current.weatherCode, t)}</span></div></div><p>{t('Cập nhật lúc')} {retrievedTime} · {weather.timezone}</p></div><div className="weather-quick-grid"><div className="weather-quick-stat"><span><Droplets size={16} />{t('Độ ẩm')}</span><strong>{weather.current.humidityPercent}%</strong></div><div className="weather-quick-stat"><span><CloudRain size={16} />{t('Khả năng mưa')}</span><strong>{weather.current.rainProbabilityPercent}%</strong></div><div className="weather-quick-stat"><span><Wind size={16} />{t('Tốc độ gió')}</span><strong>{Math.round(weather.current.windSpeedKmh)} <small>km/h</small></strong></div><div className="weather-quick-stat"><span><Droplets size={16} />{t('Lượng mưa hiện tại')}</span><strong>{weather.current.precipitationMm.toFixed(1)} <small>mm</small></strong></div></div></section>
         {weather.advisories.length > 0 && <section className="weather-section"><div className="weather-section-heading"><div><small>{t('LƯU Ý')}</small><h2>{t('Cảnh báo và gợi ý')}</h2></div><span>{weather.advisories.length}</span></div><div className="weather-advisory-grid">{weather.advisories.map((item, index) => { const copy = advisoryText(item, index); return <article className={`weather-advisory ${item.severity.toLowerCase()}`} key={copy.key}><div className="weather-advisory-heading"><span><AlertTriangle size={17} /></span><strong>{copy.title}</strong><em>{t(item.severity === 'Warning' ? 'Cần chú ý' : 'Theo dõi')}</em></div><p>{copy.message}</p><div><b>{t('Gợi ý')}:</b> {copy.recommendation}</div></article> })}</div></section>}
         <section className="weather-section"><div className="weather-section-heading"><div><small>{t('7 NGÀY TỚI')}</small><h2>{t('Dự báo thời tiết')}</h2></div><span><CalendarDays size={16} />{t('Dự báo')}</span></div><div className="weather-forecast-grid">{weather.forecast.map((day, index) => <article className={`weather-day ${index === 0 ? 'today' : ''}`} key={day.date}><small>{index === 0 ? t('Hôm nay') : dateLabel(day.date, { weekday: 'short' })}</small><time>{dateLabel(day.date, { day: '2-digit', month: 'short' })}</time><span className="weather-day-icon"><WeatherIcon code={day.weatherCode} size={25} /></span><strong>{weatherText(day.weatherCode, t)}</strong><div className="weather-temperature"><b>{Math.round(day.maximumTemperatureC)}°</b><span>{Math.round(day.minimumTemperatureC)}°</span></div><div className="weather-day-rain"><Droplets size={13} />{day.rainProbabilityPercent}% <span>·</span> {day.precipitationMm.toFixed(1)} mm</div><div className="weather-day-wind"><Wind size={13} />{Math.round(day.maximumWindSpeedKmh)} km/h</div></article>)}</div></section>
-        <p className="weather-disclaimer">{t('Dữ liệu dự báo tham khảo từ Open-Meteo; điều kiện thực tế tại trang trại có thể khác. Khuyến nghị chỉ hỗ trợ lập kế hoạch, hãy kiểm tra tình hình tại ruộng.')}</p>
+        <p className="weather-disclaimer">{t('Dữ liệu dự báo tham khảo từ MET Norway / Open-Meteo; điều kiện thực tế tại trang trại có thể khác. Khuyến nghị chỉ hỗ trợ lập kế hoạch, hãy kiểm tra tình hình tại ruộng.')}</p>
       </> : !error && <section className="panel"><Empty title={t('Chưa có dữ liệu thời tiết')} detail={t('Kiểm tra địa điểm nông trại rồi thử tải lại.')} /></section>}
     </>}
   </div>

@@ -130,7 +130,7 @@ try
     builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(12);
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartAgriculture/1.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartAgriculture/1.0 (+https://smartfarm-app-jchc.onrender.com)");
     });
 
     // ========================================

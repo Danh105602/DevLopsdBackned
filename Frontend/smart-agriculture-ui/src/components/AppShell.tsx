@@ -33,28 +33,28 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const links = [
-  { label: 'Tổng quan', to: '/', icon: LayoutDashboard, permission: 'Dashboard.Read', group: 'Workspace' },
-  { label: 'Nông trại', to: '/farms', icon: Tractor, permission: 'Farm.Read', group: 'Workspace' },
-  { label: 'Thửa ruộng', to: '/fields', icon: Leaf, permission: 'Field.Read', group: 'Workspace' },
-  { label: 'Cây trồng', to: '/crops', icon: Sprout, permission: 'Crop.Read', group: 'Workspace' },
-  { label: 'Vụ mùa', to: '/plantings', icon: Wheat, permission: 'Planting.Read', group: 'Workspace' },
-  { label: 'Thu hoạch', to: '/harvests', icon: Wheat, permission: 'Harvest.Read', group: 'Operations' },
-  { label: 'Tài chính & dự báo', to: '/finance', icon: TrendingUp, permission: 'Finance.Read', group: 'Operations' },
-  { label: 'Lịch chăm sóc', to: '/care', icon: CloudSun, permission: 'CareSchedule.Read', group: 'Operations' },
-  { label: 'Sâu bệnh', to: '/pests', icon: Activity, permission: 'PestIncident.Read', group: 'Operations' },
-  { label: 'Thiết bị IoT', to: '/sensors', icon: Activity, permission: 'SensorDevice.Read', group: 'Monitoring' },
-  { label: 'Cảnh báo', to: '/alerts', icon: Bell, permission: 'Alert.Read', group: 'Monitoring' },
-  { label: 'Weather', to: '/weather', icon: CloudSun, permission: 'Farm.Read', group: 'Monitoring' },
-  { label: 'Trợ lý cây trồng', to: '/assistant', icon: MessageCircle, permission: 'Dashboard.Read', group: 'Monitoring' },
-  { label: 'Người dùng', to: '/users', icon: Users, permission: 'User.Read', group: 'Administration' },
-  { label: 'Nhật ký hoạt động', to: '/audit', icon: Command, admin: true, group: 'Administration' },
+  { label: 'Tổng quan', to: '/', icon: LayoutDashboard, permission: 'Dashboard.Read', group: 'Không gian làm việc' },
+  { label: 'Nông trại', to: '/farms', icon: Tractor, permission: 'Farm.Read', group: 'Không gian làm việc' },
+  { label: 'Thửa ruộng', to: '/fields', icon: Leaf, permission: 'Field.Read', group: 'Không gian làm việc' },
+  { label: 'Cây trồng', to: '/crops', icon: Sprout, permission: 'Crop.Read', group: 'Không gian làm việc' },
+  { label: 'Vụ mùa', to: '/plantings', icon: Wheat, permission: 'Planting.Read', group: 'Không gian làm việc' },
+  { label: 'Thu hoạch', to: '/harvests', icon: Wheat, permission: 'Harvest.Read', group: 'Vận hành' },
+  { label: 'Tài chính & dự báo', to: '/finance', icon: TrendingUp, permission: 'Finance.Read', group: 'Vận hành' },
+  { label: 'Lịch chăm sóc', to: '/care', icon: CloudSun, permission: 'CareSchedule.Read', group: 'Vận hành' },
+  { label: 'Sâu bệnh', to: '/pests', icon: Activity, permission: 'PestIncident.Read', group: 'Vận hành' },
+  { label: 'Thiết bị IoT', to: '/sensors', icon: Activity, permission: 'SensorDevice.Read', group: 'Giám sát' },
+  { label: 'Cảnh báo', to: '/alerts', icon: Bell, permission: 'Alert.Read', group: 'Giám sát' },
+  { label: 'Thời tiết', to: '/weather', icon: CloudSun, permission: 'Farm.Read', group: 'Giám sát' },
+  { label: 'Trợ lý cây trồng', to: '/assistant', icon: MessageCircle, permission: 'Dashboard.Read', group: 'Giám sát' },
+  { label: 'Người dùng', to: '/users', icon: Users, permission: 'User.Read', group: 'Quản trị' },
+  { label: 'Nhật ký hoạt động', to: '/audit', icon: Command, admin: true, group: 'Quản trị' },
 ]
 
 const titles: Record<string, string> = Object.fromEntries(links.map(item => [item.to, item.label]))
 
 export function AppShell() {
   const { user, logout, can } = useAuth()
-  const { t } = useLanguage()
+  const { t, language, setLanguage } = useLanguage()
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -153,7 +153,7 @@ export function AppShell() {
               }}
             >
               <Download size={18} />
-              <span>Cài ứng dụng (App)</span>
+              <span>{t('Cài ứng dụng (App)')}</span>
             </button>
           )}
           <NavLink to="/files" className="nav-item" onClick={() => setOpen(false)}>
@@ -191,9 +191,17 @@ export function AppShell() {
             {installPrompt && (
               <button type="button" className="pwa-install-pill" onClick={() => void triggerInstall()}>
                 <Download size={14} />
-                <span>Cài App</span>
+                <span>{t('Cài App')}</span>
               </button>
             )}
+            <button
+              type="button"
+              className="lang-quick-toggle"
+              title={t('Ngôn ngữ')}
+              onClick={() => setLanguage(language === 'vi' ? 'en' : 'vi')}
+            >
+              {language === 'vi' ? 'VI' : 'EN'}
+            </button>
             <label className="search-box">
               <Search size={16} />
               <input placeholder={t('Tìm kiếm...')} />
@@ -277,12 +285,12 @@ export function AppShell() {
             className={({ isActive }) => `mobile-bottom-item ${isActive ? 'active' : ''}`}
           >
             <tab.icon size={19} strokeWidth={1.9} />
-            <span>{tab.label}</span>
+            <span>{t(tab.label)}</span>
           </NavLink>
         ))}
         <button type="button" className={`mobile-bottom-item ${open ? 'active' : ''}`} onClick={() => setOpen(true)}>
           <Menu size={19} strokeWidth={1.9} />
-          <span>Thêm</span>
+          <span>{t('Thêm')}</span>
         </button>
       </nav>
     </div>

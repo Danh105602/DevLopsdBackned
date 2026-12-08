@@ -31,6 +31,7 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, errorMessage, getAccessToken } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
+import { useLanguage } from '../context/LanguageContext'
 import { Button, Empty, FieldLabel, Loading, Modal, PageHeading } from '../components/Primitives'
 import type { Alert, Farm, Field, LatestSensorReading, MetricPoint, SensorDevice } from '../types'
 
@@ -150,6 +151,8 @@ constexpr bool PUMP_RELAY_ACTIVE_LOW = true;`
 
 export function SensorsPage() {
   const { user, can } = useAuth()
+  const { t, tr, language } = useLanguage()
+  const locale = language === 'en' ? 'en-US' : 'vi-VN'
   const isAdmin = user?.role === 'Admin'
   const canCreateRule = isAdmin || can('AlertRule.Create')
   const canUpdateRule = isAdmin || can('AlertRule.Update')
@@ -267,13 +270,13 @@ export function SensorsPage() {
     () =>
       points.map(point => ({
         ...point,
-        time: toDate(point.bucketStart).toLocaleString('vi-VN', {
+        time: toDate(point.bucketStart).toLocaleString(locale, {
           day: '2-digit',
           month: 'short',
           hour: bucket === 'hour' ? '2-digit' : undefined,
         }),
       })),
-    [points, bucket],
+    [points, bucket, locale],
   )
 
   const load = useCallback(async () => {
@@ -729,39 +732,39 @@ export function SensorsPage() {
 
   const realtimeLabel =
     realtimeStatus === 'connected'
-      ? 'Realtime đang kết nối'
+      ? t('Realtime đang kết nối')
       : realtimeStatus === 'reconnecting'
-        ? 'Đang kết nối lại…'
+        ? t('Đang kết nối lại…')
         : realtimeStatus === 'connecting'
-          ? 'Đang kết nối realtime…'
-          : 'Mất kết nối realtime'
+          ? t('Đang kết nối realtime…')
+          : t('Mất kết nối realtime')
 
   if (loading && !devices.length) return <Loading />
 
   return (
     <div className="sensors-page">
       <PageHeading
-        eyebrow="GIÁM SÁT & ĐIỀU KHIỂN IOT"
-        title="Trạm cảm biến"
-        description="Theo dõi số đo thời gian thực, điều khiển tưới an toàn, cấu hình ngưỡng cảnh báo và kết nối thiết bị ESP32."
+        eyebrow={t('GIÁM SÁT & ĐIỀU KHIỂN IOT')}
+        title={t('Trạm cảm biến')}
+        description={t('Theo dõi số đo thời gian thực, điều khiển tưới an toàn, cấu hình ngưỡng cảnh báo và kết nối thiết bị ESP32.')}
         action={
           <div className="heading-actions">
             {selected && (
               <Button variant="secondary" onClick={() => openSetupModal(selected)}>
                 <Terminal size={15} />
-                Kết nối & Test ESP32
+                {t('Kết nối & Test ESP32')}
               </Button>
             )}
             {canCreateRule && (
               <Button variant="secondary" onClick={openCreateRuleModal} disabled={!fields.length}>
                 <Activity size={15} />
-                Cài ngưỡng
+                {t('Cài ngưỡng')}
               </Button>
             )}
             {isAdmin && (
               <Button onClick={() => { setFieldId(String(fields[0]?.id ?? '')); setDeviceModal(true) }} disabled={!fields.length}>
                 <Plus size={16} />
-                Cấp thiết bị
+                {t('Cấp thiết bị')}
               </Button>
             )}
           </div>
@@ -793,9 +796,9 @@ export function SensorsPage() {
           <Cpu size={21} />
         </div>
         <div>
-          <span>TỔNG THIẾT BỊ</span>
+          <span>{t('TỔNG THIẾT BỊ')}</span>
           <strong>
-            {devices.length} <small>({activeDevicesCount} đang kích hoạt)</small>
+            {devices.length} <small>({activeDevicesCount} {tr('đang kích hoạt', 'active')})</small>
           </strong>
         </div>
         <i className="overview-separator" />
@@ -803,9 +806,9 @@ export function SensorsPage() {
           <Signal size={20} />
         </div>
         <div>
-          <span>TRỰC TUYẾN (&le; 3 PHÚT)</span>
+          <span>{t('TRỰC TUYẾN (≤ 3 PHÚT)')}</span>
           <strong>
-            {onlineDevicesCount} <small>thiết bị</small>
+            {onlineDevicesCount} <small>{t('thiết bị')}</small>
           </strong>
         </div>
         <i className="overview-separator" />
@@ -813,9 +816,9 @@ export function SensorsPage() {
           <BellRing size={19} />
         </div>
         <div>
-          <span>CẢNH BÁO CHƯA XỬ LÝ</span>
+          <span>{t('CẢNH BÁO CHƯA XỬ LÝ')}</span>
           <strong>
-            {alerts.filter(item => item.status !== 'Resolved').length} <small>cảnh báo</small>
+            {alerts.filter(item => item.status !== 'Resolved').length} <small>{t('cảnh báo')}</small>
           </strong>
         </div>
         <div className="overview-right">
@@ -841,14 +844,14 @@ export function SensorsPage() {
               >
                 <div className="iot-kpi-top">
                   <span style={{ color: item.color }}>{metricIcon(item.key)}</span>
-                  <small>{item.label}</small>
+                  <small>{t(item.label)}</small>
                 </div>
                 <strong>
                   {hasVal ? Number(rawVal).toFixed(item.key === 'LightLux' ? 0 : 1) : '—'}
                   <span>{item.unit}</span>
                 </strong>
                 <em className="iot-kpi-sub">
-                  {latestReading ? formatRelativeTime(latestReading.measuredAtUtc, nowMs) : 'Chưa có số đo'}
+                  {latestReading ? formatRelativeTime(latestReading.measuredAtUtc, nowMs) : t('Chưa có số đo')}
                 </em>
               </button>
             )
@@ -860,16 +863,16 @@ export function SensorsPage() {
         <section className="panel sensor-chart-panel">
           <div className="panel-heading sensor-chart-heading">
             <div>
-              <span className="panel-kicker">{selected?.name ?? 'CHỌN THIẾT BỊ'}</span>
+              <span className="panel-kicker">{selected?.name ?? t('CHỌN THIẾT BỊ')}</span>
               <h3>
-                {selectedMetric.label} <small>{selectedMetric.unit}</small>
+                {t(selectedMetric.label)} <small>{selectedMetric.unit}</small>
               </h3>
             </div>
             <div className="chart-controls">
               <label className="select-wrap">
                 <select value={deviceId ?? ''} onChange={e => setDeviceId(Number(e.target.value))}>
                   <option value="" disabled>
-                    Chọn thiết bị
+                    {t('Chọn thiết bị')}
                   </option>
                   {devices.map(item => {
                     const f = fields.find(field => field.id === item.fieldId)
@@ -899,7 +902,7 @@ export function SensorsPage() {
                 onClick={() => setMetricKey(item.key)}
               >
                 {metricIcon(item.key)}
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
           </div>
@@ -951,7 +954,7 @@ export function SensorsPage() {
 
           <div className="sensor-chart-bottom">
             <div className="iot-range-group">
-              <span>Khoảng thời gian:</span>
+              <span>{t('Khoảng thời gian:')}</span>
               {([1, 7, 30] as const).map(days => (
                 <button
                   key={days}
@@ -959,16 +962,16 @@ export function SensorsPage() {
                   className={rangeDays === days ? 'active' : ''}
                   onClick={() => setRangeDays(days)}
                 >
-                  {days === 1 ? '24 giờ' : `${days} ngày`}
+                  {days === 1 ? t('24 giờ') : t(`${days} ngày`)}
                 </button>
               ))}
             </div>
             <div>
               <button className={bucket === 'hour' ? 'active' : ''} onClick={() => setBucket('hour')}>
-                Theo giờ
+                {t('Theo giờ')}
               </button>
               <button className={bucket === 'day' ? 'active' : ''} onClick={() => setBucket('day')}>
-                Theo ngày
+                {t('Theo ngày')}
               </button>
             </div>
           </div>
@@ -977,8 +980,8 @@ export function SensorsPage() {
         <section className="panel selected-device-panel">
           <div className="panel-heading">
             <div>
-              <span className="panel-kicker">THIẾT BỊ ĐANG CHỌN</span>
-              <h3>Thông tin & Trạng thái</h3>
+              <span className="panel-kicker">{t('THIẾT BỊ ĐANG CHỌN')}</span>
+              <h3>{t('Thông tin & Trạng thái')}</h3>
             </div>
             <Wifi size={18} className="muted-icon" />
           </div>
@@ -1010,12 +1013,12 @@ export function SensorsPage() {
                 <div>
                   <b>
                     {!selected.isActive
-                      ? 'Đã thu hồi'
+                      ? t('Đã thu hồi')
                       : selectedOnline
-                        ? 'Đang trực tuyến'
+                        ? t('Đang trực tuyến')
                         : selected.lastSeenAt
-                          ? 'Chờ tín hiệu (> 3 phút)'
-                          : 'Chưa gửi dữ liệu'}
+                          ? t('Chờ tín hiệu (> 3 phút)')
+                          : t('Chưa gửi dữ liệu')}
                   </b>
                   <small>
                     {selected.lastSeenAt
@@ -1028,23 +1031,23 @@ export function SensorsPage() {
 
               <div className="device-info-lines">
                 <div>
-                  <span>Thửa ruộng</span>
+                  <span>{t('Thửa ruộng')}</span>
                   <b>{selectedField?.name ?? `#${selected.fieldId}`}</b>
                 </div>
                 <div>
-                  <span>Nông trại</span>
+                  <span>{t('Nông trại')}</span>
                   <b>{selectedFarm?.name ?? '—'}</b>
                 </div>
                 <div>
-                  <span>Ngày cấp</span>
-                  <b>{toDate(selected.createdAt).toLocaleDateString('vi-VN')}</b>
+                  <span>{t('Ngày cấp')}</span>
+                  <b>{toDate(selected.createdAt).toLocaleDateString(locale)}</b>
                 </div>
               </div>
 
               <div className="device-actions iot-device-actions">
                 <Button variant="secondary" onClick={() => openSetupModal(selected)}>
                   <Terminal size={14} />
-                  Kết nối / Test
+                  {t('Kết nối / Test')}
                 </Button>
                 {isAdmin && (
                   <Button
@@ -1055,25 +1058,25 @@ export function SensorsPage() {
                     }}
                   >
                     <Pencil size={14} />
-                    Đổi tên
+                    {t('Đổi tên')}
                   </Button>
                 )}
                 {isAdmin && selected.isActive && (
                   <>
                     <Button variant="secondary" onClick={() => void deviceAction(selected, 'rotate-key')}>
                       <RefreshCw size={14} />
-                      Cấp lại khóa
+                      {t('Cấp lại khóa')}
                     </Button>
                     <Button
                       variant="quiet"
                       onClick={() => {
-                        if (window.confirm('Thu hồi khóa của thiết bị này? Dữ liệu lịch sử vẫn được giữ lại.')) {
+                        if (window.confirm(tr('Thu hồi khóa của thiết bị này? Dữ liệu lịch sử vẫn được giữ lại.', 'Revoke this device key? Telemetry history will be retained.'))) {
                           void deviceAction(selected, 'revoke')
                         }
                       }}
                     >
                       <X size={14} />
-                      Thu hồi
+                      {t('Thu hồi')}
                     </Button>
                   </>
                 )}
@@ -1096,14 +1099,14 @@ export function SensorsPage() {
         <section className="panel rules-panel iot-irrigation-panel">
           <div className="panel-heading iot-irrigation-head">
             <div>
-              <span className="panel-kicker">ĐIỀU KHIỂN TƯỚI TIÊU</span>
+              <span className="panel-kicker">{t('ĐIỀU KHIỂN TƯỚI TIÊU')}</span>
               <div className="iot-pump-title-row">
                 <h3>
                   {selected.pumpEmergencyStopped
-                    ? 'Đang dừng khẩn cấp'
+                    ? t('Đang dừng khẩn cấp')
                     : selected.pumpDesiredOn
-                      ? 'Máy bơm đang bật'
-                      : 'Máy bơm đang tắt'}
+                      ? t('Máy bơm đang bật')
+                      : t('Máy bơm đang tắt')}
                 </h3>
                 <span
                   className={`iot-pump-badge ${
@@ -1115,12 +1118,12 @@ export function SensorsPage() {
                 </span>
               </div>
             </div>
-            <div className="iot-mode-segment" role="group" aria-label="Chế độ tưới">
+            <div className="iot-mode-segment" role="group" aria-label={t('ĐIỀU KHIỂN TƯỚI TIÊU')}>
               {(
                 [
-                  ['Manual', 'Thủ công'],
-                  ['Automatic', 'Tự động'],
-                  ['Smart', 'Thông minh'],
+                  ['Manual', t('Thủ công')],
+                  ['Automatic', t('Tự động')],
+                  ['Smart', t('Thông minh')],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -1142,7 +1145,7 @@ export function SensorsPage() {
 
           <form onSubmit={saveIrrigation}>
             <div className="iot-irrigation-grid">
-              <FieldLabel label="Độ ẩm đất bật bơm (%)">
+              <FieldLabel label={t('Độ ẩm đất bật bơm (%)')}>
                 <input
                   type="number"
                   min={0}
@@ -1153,7 +1156,7 @@ export function SensorsPage() {
                   onChange={e => setIrrigationForm(prev => ({ ...prev, threshold: e.target.value }))}
                 />
               </FieldLabel>
-              <FieldLabel label="Chạy tối đa (giây · 10–1800)">
+              <FieldLabel label={t('Chạy tối đa (giây · 10–1800)')}>
                 <input
                   type="number"
                   min={10}
@@ -1164,7 +1167,7 @@ export function SensorsPage() {
                   onChange={e => setIrrigationForm(prev => ({ ...prev, maxRun: e.target.value }))}
                 />
               </FieldLabel>
-              <FieldLabel label="Thời gian nghỉ (giây · 30–86400)">
+              <FieldLabel label={t('Thời gian nghỉ (giây · 30–86400)')}>
                 <input
                   type="number"
                   min={30}
@@ -1191,7 +1194,7 @@ export function SensorsPage() {
               <div className="iot-irrigation-actions">
                 <Button type="submit" variant="secondary" disabled={!irrigationDirty || irrigationSaving}>
                   <Save size={14} />
-                  {irrigationSaving ? 'Đang lưu...' : irrigationDirty ? 'Lưu cấu hình tưới' : 'Đã đồng bộ cấu hình'}
+                  {irrigationSaving ? t('Đang lưu...') : irrigationDirty ? t('Lưu cấu hình tưới') : t('Đã đồng bộ cấu hình')}
                 </Button>
 
                 {selected.irrigationMode === 'Manual' && (
@@ -1201,19 +1204,19 @@ export function SensorsPage() {
                     onClick={() => void pumpAction(selected.pumpDesiredOn ? 'stop' : 'start')}
                   >
                     <Power size={14} />
-                    {selected.pumpDesiredOn ? 'Tắt máy bơm' : 'Bật máy bơm'}
+                    {selected.pumpDesiredOn ? t('Tắt máy bơm') : t('Bật máy bơm')}
                   </Button>
                 )}
 
                 {selected.pumpEmergencyStopped ? (
                   <Button type="button" variant="secondary" onClick={() => void pumpAction('reset-emergency-stop')}>
                     <Play size={14} />
-                    Bỏ dừng khẩn cấp
+                    {t('Bỏ dừng khẩn cấp')}
                   </Button>
                 ) : (
                   <Button type="button" variant="quiet" onClick={() => void pumpAction('emergency-stop')}>
                     <ShieldAlert size={14} />
-                    Dừng khẩn cấp
+                    {t('Dừng khẩn cấp')}
                   </Button>
                 )}
               </div>
@@ -1280,26 +1283,26 @@ export function SensorsPage() {
       <section className="panel rules-panel">
         <div className="panel-heading iot-rules-head">
           <div>
-            <span className="panel-kicker">TỰ ĐỘNG GIÁM SÁT</span>
+            <span className="panel-kicker">{t('TỰ ĐỘNG GIÁM SÁT')}</span>
             <h3>
-              Ngưỡng cảnh báo <span className="rule-count">{visibleRules.length}</span>
+              {t('Ngưỡng cảnh báo')} <span className="rule-count">{visibleRules.length}</span>
             </h3>
           </div>
           <div className="heading-actions">
             {selected && (
               <div className="iot-mode-segment">
                 <button type="button" className={ruleScope === 'field' ? 'active' : ''} onClick={() => setRuleScope('field')}>
-                  Thửa đang chọn
+                  {t('Thửa đang chọn')}
                 </button>
                 <button type="button" className={ruleScope === 'all' ? 'active' : ''} onClick={() => setRuleScope('all')}>
-                  Tất cả ({rules.length})
+                  {t('Tất cả')} ({rules.length})
                 </button>
               </div>
             )}
             {canCreateRule && (
               <Button variant="secondary" onClick={openCreateRuleModal} disabled={!fields.length}>
                 <Plus size={14} />
-                Thêm ngưỡng
+                {t('Thêm ngưỡng')}
               </Button>
             )}
           </div>

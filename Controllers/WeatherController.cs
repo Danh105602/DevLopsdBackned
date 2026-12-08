@@ -65,10 +65,8 @@ public sealed class WeatherController : ControllerBase
     [HttpGet("farms/{farmId:int}")]
     public async Task<IActionResult> GetFarmWeather(int farmId, CancellationToken cancellationToken)
     {
-        var farm = await _context.Farms.AsNoTracking()
-            .Where(item => item.Id == farmId)
-            .Select(item => new { item.Id, item.Name, item.Location, item.Address, item.Latitude, item.Longitude, item.OwnerId })
-            .FirstOrDefaultAsync(cancellationToken);
+        var farm = await _context.Farms
+            .FirstOrDefaultAsync(item => item.Id == farmId, cancellationToken);
         if (farm is null) return NotFound(new { message = "Không tìm thấy nông trại." });
 
         if (!User.IsInRole("Admin"))
@@ -78,19 +76,41 @@ public sealed class WeatherController : ControllerBase
             if (farm.OwnerId != userId) return StatusCode(StatusCodes.Status403Forbidden, new { message = "Bạn không có quyền xem thời tiết của nông trại này." });
         }
 
+        var locationText = !string.IsNullOrWhiteSpace(farm.Address) ? farm.Address : farm.Location;
+
         if (farm.Latitude is null || farm.Longitude is null)
-            return UnprocessableEntity(new { message = "Nông trại chưa có địa điểm. Hãy cập nhật địa điểm trong thông tin nông trại để xem thời tiết." });
+        {
+            if (string.IsNullOrWhiteSpace(locationText))
+                return UnprocessableEntity(new { message = "Nông trại chưa có địa điểm. Hãy cập nhật địa điểm trong thông tin nông trại để xem thời tiết." });
+
+            try
+            {
+                var matches = await _weatherService.SearchLocationsAsync(locationText, cancellationToken);
+                var resolved = matches.FirstOrDefault();
+                if (resolved is null)
+                    return UnprocessableEntity(new { message = $"Chưa xác định được tọa độ từ địa chỉ \"{locationText}\". Hãy cập nhật lại địa điểm nông trại trên bản đồ." });
+
+                farm.Latitude = resolved.Latitude;
+                farm.Longitude = resolved.Longitude;
+                if (string.IsNullOrWhiteSpace(farm.PlaceId)) farm.PlaceId = resolved.PlaceId;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Không định vị được địa chỉ nông trại lúc này. Vui lòng thử lại sau." });
+            }
+        }
 
         try
         {
-            var result = await _weatherService.GetFarmWeatherAsync(farm.Id, farm.Name, farm.Address.Length > 0 ? farm.Address : farm.Location, farm.Latitude.Value, farm.Longitude.Value, cancellationToken);
+            var result = await _weatherService.GetFarmWeatherAsync(farm.Id, farm.Name, locationText, farm.Latitude.Value, farm.Longitude.Value, cancellationToken);
             if (result is null)
                 return UnprocessableEntity(new { message = "Không xác định được vị trí từ địa điểm nông trại. Hãy nhập tỉnh, thành phố hoặc địa danh dễ nhận biết." });
             return Ok(result);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ thời tiết phản hồi quá lâu. Vui lòng thử lại sau." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ thời tiết phản hồi quá lâu. Vui lòng thử lại." });
         }
         catch (HttpRequestException)
         {
