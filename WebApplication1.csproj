@@ -9,6 +9,7 @@
 
 		<PublishAot>false</PublishAot>
 		<PublishTrimmed>false</PublishTrimmed>
+		<DefaultItemExcludes>$(DefaultItemExcludes);SmartFarm.Tests\**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -26,6 +27,8 @@
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
+		<PackageReference Include="Microsoft.ML" Version="6.0.0" />
+		<PackageReference Include="MQTTnet" Version="5.2.0.1603" />
 		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
 		<PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
 		<PackageReference Include="Serilog.Settings.Configuration" Version="10.0.1" />

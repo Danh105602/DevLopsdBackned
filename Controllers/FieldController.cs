@@ -72,7 +72,8 @@ namespace WebApplication1.Controllers
                 FarmId = dto.FarmId,
                 SoilType = dto.SoilType,
                 Area = dto.Area,
-                Description = dto.Description
+                Description = dto.Description,
+                BoundaryGeoJson = dto.BoundaryGeoJson
             };
 
             var created = await _service.CreateAsync(field);
@@ -107,7 +108,8 @@ namespace WebApplication1.Controllers
                 FarmId = dto.FarmId,
                 SoilType = dto.SoilType,
                 Area = dto.Area,
-                Description = dto.Description
+                Description = dto.Description,
+                BoundaryGeoJson = dto.BoundaryGeoJson
             };
 
             var updated = await _service.UpdateAsync(id, field);
@@ -172,6 +174,7 @@ namespace WebApplication1.Controllers
                 SoilType = field.SoilType,
                 Area = field.Area,
                 Description = field.Description,
+                BoundaryGeoJson = field.BoundaryGeoJson,
                 Farm = field.Farm == null ? null : new FieldFarmDto
                 {
                     Id = field.Farm.Id,

@@ -6,6 +6,7 @@ public static class YieldPredictionStatuses
 {
     public const string InsufficientData = "InsufficientData";
     public const string BaselineEstimate = "BaselineEstimate";
+    public const string MachineLearningEstimate = "MachineLearningEstimate";
 }
 
 public class YieldPrediction

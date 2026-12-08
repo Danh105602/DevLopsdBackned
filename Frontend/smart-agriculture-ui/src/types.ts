@@ -1,7 +1,7 @@
 export type User = { id?: string; username: string; email?: string; role: string; permissions: string[] }
 export type AuthPayload = { accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }
 export type Farm = { id: number; name: string; location: string; address?: string; latitude?: number; longitude?: number; placeId?: string; area: number; ownerId: number; owner?: { username: string; fullName?: string }; fields?: Field[] }
-export type Field = { id: number; name: string; farmId: number; soilType?: string; area: number; description?: string; farm?: Farm }
+export type Field = { id: number; name: string; farmId: number; soilType?: string; area: number; description?: string; boundaryGeoJson?: string | null; farm?: Farm }
 export type Crop = { id: number; name: string; category: string; description: string; growthDays: number }
 export type Planting = { id: number; fieldId: number; cropId: number; plantingDate: string; expectedHarvestDate?: string; status: string }
 export type SensorDevice = { id: number; deviceCode: string; name: string; fieldId: number; isActive: boolean; createdAt: string; lastSeenAt?: string; revokedAt?: string; apiKey?: string; irrigationMode: 'Manual' | 'Automatic' | 'Smart'; pumpDesiredOn: boolean; pumpEmergencyStopped: boolean; soilMoistureStartThresholdPercent: number; pumpMaxRunSeconds: number; pumpCooldownSeconds: number; pumpStartedAtUtc?: string; pumpNextAllowedAtUtc?: string; pumpStateChangedAtUtc?: string; pumpLastReason?: string }
@@ -13,4 +13,6 @@ export type DashboardHarvest = { harvestCount: number; totalQuantityKg: number; 
 export type DashboardCare = { overdueCount: number; upcomingNext7DaysCount: number; completionRatePercent: number }
 export type DashboardPests = { activeCount: number; highSeverityActiveCount: number }
 export type AuditLog = { id: number; userId?: number; username: string; role: string; action: string; entityName: string; entityId: number; oldValues?: string; newValues?: string; timestamp: string }
+export type IrrigationSchedule = { id: number; sensorDeviceId: number; sensorDeviceName: string; name: string; daysOfWeek: string; startTimeLocal: string; durationSeconds: number; maxSoilMoisturePercent?: number | null; skipIfRainProbabilityAtLeast?: number | null; isEnabled: boolean; lastTriggeredDateLocal?: string | null; lastRunStatus?: string | null; createdAt: string }
+export type MqttStatus = { configured: boolean; connected: boolean; broker?: string | null; topicPrefix: string; telemetryTopicPattern: string; pumpTopicPattern: string; hint?: string | null }
 export type Paged<T> = { items: T[]; totalCount: number; pageNumber: number; pageSize: number; totalPages: number }

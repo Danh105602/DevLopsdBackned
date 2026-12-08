@@ -8,6 +8,7 @@ public class FieldResponseDto
     public string SoilType { get; set; } = string.Empty;
     public double Area { get; set; }
     public string Description { get; set; } = string.Empty;
+    public string? BoundaryGeoJson { get; set; }
     public FieldFarmDto? Farm { get; set; }
 }
 

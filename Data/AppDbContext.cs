@@ -41,6 +41,7 @@ namespace WebApplication1.Data
         public DbSet<SensorReadingAggregate> SensorReadingAggregates { get; set; }
         public DbSet<AlertRule> AlertRules { get; set; }
         public DbSet<Alert> Alerts { get; set; }
+        public DbSet<IrrigationSchedule> IrrigationSchedules { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -256,6 +257,17 @@ namespace WebApplication1.Data
             });
 
             // AUDIT LOG (không có khóa ngoại, log tồn tại độc lập)
+            modelBuilder.Entity<IrrigationSchedule>(entity =>
+            {
+                entity.Property(x => x.CreatedAt).HasDefaultValueSql(utcNowSql);
+                entity.Property(x => x.MaxSoilMoisturePercent).HasPrecision(5, 2);
+                entity.HasIndex(x => new { x.SensorDeviceId, x.IsEnabled });
+                entity.HasOne(x => x.SensorDevice)
+                    .WithMany()
+                    .HasForeignKey(x => x.SensorDeviceId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<AuditLog>(entity =>
             {
                 entity.HasIndex(x => x.Timestamp);
@@ -381,7 +393,7 @@ namespace WebApplication1.Data
             // ChangeTracker.Entries() tự gọi DetectChanges
             foreach (var entry in ChangeTracker.Entries().ToList())
             {
-                if (entry.Entity is not (Farm or Field or Crop or Planting or Harvest or FarmExpense or FarmRevenue or YieldPrediction or CareSchedule or PestIncident or PestTreatment or PestInspection or PestIncidentAttachment or SensorDevice or AlertRule or Alert))
+                if (entry.Entity is not (Farm or Field or Crop or Planting or Harvest or FarmExpense or FarmRevenue or YieldPrediction or CareSchedule or PestIncident or PestTreatment or PestInspection or PestIncidentAttachment or SensorDevice or AlertRule or Alert or IrrigationSchedule))
                     continue;
 
                 if (entry.State is not (EntityState.Added
@@ -468,6 +480,7 @@ namespace WebApplication1.Data
             SensorDevice sensorDevice => sensorDevice.Id,
             AlertRule alertRule => alertRule.Id,
             Alert alert => alert.Id,
+            IrrigationSchedule schedule => schedule.Id,
             _ => 0
         };
     }

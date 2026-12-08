@@ -9,6 +9,8 @@ import {
   Check,
   CheckCircle2,
   Clipboard,
+  Clock,
+  CloudRain,
   Cpu,
   Droplets,
   FileSpreadsheet,
@@ -17,6 +19,7 @@ import {
   Play,
   Plus,
   Power,
+  Radio,
   RefreshCw,
   Save,
   Send,
@@ -26,6 +29,7 @@ import {
   Sun,
   Terminal,
   Thermometer,
+  Trash2,
   Wifi,
   X,
 } from 'lucide-react'
@@ -34,7 +38,7 @@ import { api, downloadBlob, errorMessage, getAccessToken } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { Button, Empty, FieldLabel, Loading, Modal, PageHeading } from '../components/Primitives'
-import type { Alert, Farm, Field, LatestSensorReading, MetricPoint, SensorDevice } from '../types'
+import type { Alert, Farm, Field, IrrigationSchedule, LatestSensorReading, MetricPoint, MqttStatus, SensorDevice } from '../types'
 
 type Rule = {
   id: number
@@ -165,6 +169,17 @@ export function SensorsPage() {
   const [fields, setFields] = useState<Field[]>([])
   const [rules, setRules] = useState<Rule[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
+  const [schedules, setSchedules] = useState<IrrigationSchedule[]>([])
+  const [mqttStatus, setMqttStatus] = useState<MqttStatus | null>(null)
+  const [scheduleModal, setScheduleModal] = useState(false)
+  const [scheduleForm, setScheduleForm] = useState({
+    name: 'Tưới sáng tự động',
+    startTimeLocal: '06:00',
+    days: [1, 2, 3, 4, 5, 6, 7],
+    durationSeconds: '300',
+    maxSoilMoisturePercent: '60',
+    skipIfRainProbabilityAtLeast: '60',
+  })
   const [points, setPoints] = useState<MetricPoint[]>([])
   const [latestReading, setLatestReading] = useState<LatestSensorReading | null>(null)
   const [deviceId, setDeviceId] = useState<number | null>(null)
@@ -287,8 +302,9 @@ export function SensorsPage() {
       api.get<Field[]>('/field'),
       api.get<Rule[]>('/alert-rules'),
       api.get<Alert[]>('/alerts'),
+      api.get<MqttStatus>('/notifications/mqtt/status'),
     ] as const)
-    const [devicesResult, farmsResult, fieldsResult, rulesResult, alertsResult] = results
+    const [devicesResult, farmsResult, fieldsResult, rulesResult, alertsResult, mqttResult] = results
     if (devicesResult.status === 'fulfilled') {
       const list = devicesResult.value.data
       setDevices(list)
@@ -300,7 +316,21 @@ export function SensorsPage() {
     if (fieldsResult.status === 'fulfilled') setFields(fieldsResult.value.data)
     if (rulesResult.status === 'fulfilled') setRules(rulesResult.value.data)
     if (alertsResult.status === 'fulfilled') setAlerts(alertsResult.value.data)
+    if (mqttResult.status === 'fulfilled') setMqttStatus(mqttResult.value.data)
   }, [])
+
+  const loadSchedules = useCallback(async (targetId: number | null) => {
+    if (!targetId || !canControlIrrigation) {
+      setSchedules([])
+      return
+    }
+    try {
+      const { data } = await api.get<IrrigationSchedule[]>('/irrigation-schedules', { params: { sensorDeviceId: targetId } })
+      setSchedules(data)
+    } catch {
+      setSchedules([])
+    }
+  }, [canControlIrrigation])
 
   const loadTelemetry = useCallback(async (targetId: number | null, targetBucket: 'hour' | 'day', days: number, silent = false) => {
     if (!targetId) {
@@ -350,7 +380,8 @@ export function SensorsPage() {
 
   useEffect(() => {
     void loadTelemetry(deviceId, bucket, rangeDays)
-  }, [deviceId, bucket, rangeDays, loadTelemetry])
+    void loadSchedules(deviceId)
+  }, [deviceId, bucket, rangeDays, loadTelemetry, loadSchedules])
 
   useEffect(() => {
     if (!farmIds) {
@@ -649,6 +680,57 @@ export function SensorsPage() {
     try {
       const { data } = await api.post<Alert>(`/alerts/${alertId}/${action}`)
       setAlerts(prev => prev.map(item => (item.id === data.id ? data : item)))
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  async function saveSchedule(event: FormEvent) {
+    event.preventDefault()
+    if (!selected) return
+    if (scheduleForm.days.length === 0) {
+      setError(tr('Vui lòng chọn ít nhất 1 ngày trong tuần.', 'Please select at least one day of week.'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await api.post('/irrigation-schedules', {
+        sensorDeviceId: selected.id,
+        name: scheduleForm.name.trim(),
+        daysOfWeek: scheduleForm.days.slice().sort((a, b) => a - b).join(','),
+        startTimeLocal: scheduleForm.startTimeLocal,
+        durationSeconds: Number(scheduleForm.durationSeconds),
+        maxSoilMoisturePercent: scheduleForm.maxSoilMoisturePercent === '' ? null : Number(scheduleForm.maxSoilMoisturePercent),
+        skipIfRainProbabilityAtLeast: scheduleForm.skipIfRainProbabilityAtLeast === '' ? null : Number(scheduleForm.skipIfRainProbabilityAtLeast),
+        isEnabled: true,
+      })
+      setScheduleModal(false)
+      await loadSchedules(selected.id)
+      setSuccess(tr('Đã tạo lịch tưới tự động.', 'Irrigation schedule created.'))
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleSchedule(item: IrrigationSchedule) {
+    setError('')
+    try {
+      const { data } = await api.patch<IrrigationSchedule>(`/irrigation-schedules/${item.id}/toggle`)
+      setSchedules(prev => prev.map(x => (x.id === data.id ? data : x)))
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
+
+  async function deleteSchedule(item: IrrigationSchedule) {
+    if (!window.confirm(tr(`Xóa lịch tưới "${item.name}"?`, `Delete schedule "${item.name}"?`))) return
+    setError('')
+    try {
+      await api.delete(`/irrigation-schedules/${item.id}`)
+      setSchedules(prev => prev.filter(x => x.id !== item.id))
     } catch (e) {
       setError(errorMessage(e))
     }
@@ -1244,6 +1326,98 @@ export function SensorsPage() {
               </p>
             )}
           </form>
+
+          {canControlIrrigation && (
+            <div className="iot-schedule-section">
+              <div className="iot-schedule-head">
+                <div>
+                  <h4>
+                    <Clock size={15} />
+                    {tr('Lịch tưới tự động theo khung giờ (Smart Rain/Soil Skip)', 'Scheduled Irrigation (Smart Rain/Soil Skip)')}
+                  </h4>
+                  <small>
+                    {tr(
+                      'Tự động bật bơm theo giờ Việt Nam (GMT+7); tự bỏ qua nếu đất đã đủ ẩm hoặc dự báo xác suất mưa cao.',
+                      'Auto-starts pump on Vietnam time (GMT+7); automatically skips when soil is moist or rain is forecast.',
+                    )}
+                  </small>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setScheduleForm({
+                      name: tr('Tưới sáng tự động', 'Morning auto-watering'),
+                      startTimeLocal: '06:00',
+                      days: [1, 2, 3, 4, 5, 6, 7],
+                      durationSeconds: '300',
+                      maxSoilMoisturePercent: '60',
+                      skipIfRainProbabilityAtLeast: '60',
+                    })
+                    setScheduleModal(true)
+                  }}
+                >
+                  <Plus size={14} />
+                  {tr('Thêm lịch tưới', 'Add schedule')}
+                </Button>
+              </div>
+
+              {schedules.length > 0 ? (
+                <div className="iot-schedule-list">
+                  {schedules.map(item => {
+                    const dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
+                    const activeDays = item.daysOfWeek
+                      .split(',')
+                      .map(n => dayNames[Number(n) - 1])
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <div className={`iot-schedule-row ${item.isEnabled ? '' : 'disabled'}`} key={item.id}>
+                        <span className="iot-schedule-time">{item.startTimeLocal}</span>
+                        <div className="iot-schedule-copy">
+                          <strong>{item.name}</strong>
+                          <small>
+                            {activeDays} · {item.durationSeconds}s
+                            {item.maxSoilMoisturePercent != null && ` · ${tr('Bỏ qua nếu đất ≥', 'Skip if soil ≥')} ${item.maxSoilMoisturePercent}%`}
+                            {item.skipIfRainProbabilityAtLeast != null && ` · ${tr('Bỏ qua nếu mưa ≥', 'Skip if rain ≥')} ${item.skipIfRainProbabilityAtLeast}%`}
+                          </small>
+                          {item.lastRunStatus && (
+                            <span className="iot-schedule-status">
+                              <CloudRain size={12} />
+                              {item.lastTriggeredDateLocal ? `[${item.lastTriggeredDateLocal}] ` : ''}
+                              {item.lastRunStatus}
+                            </span>
+                          )}
+                        </div>
+                        <div className="iot-schedule-controls">
+                          <button
+                            type="button"
+                            className={`switch ${item.isEnabled ? 'on' : ''}`}
+                            aria-label="Toggle schedule"
+                            onClick={() => void toggleSchedule(item)}
+                          >
+                            <i />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button"
+                            title={tr('Xóa lịch tưới', 'Delete schedule')}
+                            onClick={() => void deleteSchedule(item)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="iot-schedule-empty">
+                  {tr('Chưa có lịch hẹn giờ tưới cho thiết bị này. Bấm "Thêm lịch tưới" để cấu hình khung giờ tự động.', 'No irrigation schedules for this device yet. Click "Add schedule" to configure automated watering.')}
+                </p>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -1712,7 +1886,144 @@ export function SensorsPage() {
                 </Button>
               </div>
             </form>
+
+            {mqttStatus && (
+              <div className="iot-mqtt-box">
+                <div className="iot-mqtt-head">
+                  <strong>
+                    <Radio size={15} />
+                    {tr('3. Kết nối MQTT Broker (Pub/Sub 2 chiều)', '3. MQTT Broker (Bidirectional Pub/Sub)')}
+                  </strong>
+                  <span className={`pill ${mqttStatus.connected ? 'active' : mqttStatus.configured ? 'pending' : 'neutral'}`}>
+                    {mqttStatus.connected
+                      ? tr('Đang kết nối', 'Connected')
+                      : mqttStatus.configured
+                        ? tr('Đang chờ kết nối', 'Connecting')
+                        : tr('Chế độ chờ (HTTP sẵn sàng)', 'Standby (HTTP active)')}
+                  </span>
+                </div>
+                <div className="iot-mqtt-topics">
+                  <div>
+                    <small>{tr('Topic gửi dữ liệu cảm biến (ESP32 → Server)', 'Telemetry topic (ESP32 → Server)')}</small>
+                    <code>{`${mqttStatus.topicPrefix}/${selected.deviceCode}/telemetry`}</code>
+                  </div>
+                  <div>
+                    <small>{tr('Topic nhận lệnh bơm tức thì (Server → ESP32)', 'Pump command topic (Server → ESP32)')}</small>
+                    <code>{`${mqttStatus.topicPrefix}/${selected.deviceCode}/pump`}</code>
+                  </div>
+                </div>
+                {mqttStatus.broker ? (
+                  <small className="iot-mqtt-hint">Broker: <code>{mqttStatus.broker}</code></small>
+                ) : (
+                  mqttStatus.hint && <small className="iot-mqtt-hint">{mqttStatus.hint}</small>
+                )}
+              </div>
+            )}
           </div>
+        </Modal>
+      )}
+
+      {scheduleModal && selected && (
+        <Modal
+          title={tr(`Thêm lịch tưới · ${selected.name}`, `New Irrigation Schedule · ${selected.name}`)}
+          onClose={() => setScheduleModal(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setScheduleModal(false)}>
+                {tr('Hủy', 'Cancel')}
+              </Button>
+              <Button type="submit" form="schedule-form" disabled={busy}>
+                {busy ? tr('Đang lưu...', 'Saving...') : tr('Lưu lịch tưới', 'Save schedule')}
+              </Button>
+            </>
+          }
+        >
+          <form id="schedule-form" className="resource-form" onSubmit={saveSchedule}>
+            <FieldLabel label={tr('Tên lịch tưới', 'Schedule name')}>
+              <input
+                required
+                maxLength={100}
+                value={scheduleForm.name}
+                onChange={e => setScheduleForm(prev => ({ ...prev, name: e.target.value }))}
+              />
+            </FieldLabel>
+            <div className="form-two">
+              <FieldLabel label={tr('Giờ bắt đầu (GMT+7)', 'Start time (GMT+7)')}>
+                <input
+                  required
+                  type="time"
+                  value={scheduleForm.startTimeLocal}
+                  onChange={e => setScheduleForm(prev => ({ ...prev, startTimeLocal: e.target.value }))}
+                />
+              </FieldLabel>
+              <FieldLabel label={tr('Thời gian tưới (giây · 10–1800)', 'Duration (sec · 10–1800)')}>
+                <input
+                  required
+                  type="number"
+                  min={10}
+                  max={1800}
+                  step={10}
+                  value={scheduleForm.durationSeconds}
+                  onChange={e => setScheduleForm(prev => ({ ...prev, durationSeconds: e.target.value }))}
+                />
+              </FieldLabel>
+            </div>
+            <FieldLabel label={tr('Các ngày trong tuần', 'Days of week')}>
+              <div className="iot-day-pills">
+                {[
+                  [1, 'T2'],
+                  [2, 'T3'],
+                  [3, 'T4'],
+                  [4, 'T5'],
+                  [5, 'T6'],
+                  [6, 'T7'],
+                  [7, 'CN'],
+                ].map(([day, label]) => {
+                  const num = Number(day)
+                  const active = scheduleForm.days.includes(num)
+                  return (
+                    <button
+                      type="button"
+                      key={num}
+                      className={`iot-day-pill ${active ? 'active' : ''}`}
+                      onClick={() =>
+                        setScheduleForm(prev => ({
+                          ...prev,
+                          days: active ? prev.days.filter(d => d !== num) : [...prev.days, num],
+                        }))
+                      }
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+            </FieldLabel>
+            <div className="form-two">
+              <FieldLabel label={tr('Bỏ qua nếu độ ẩm đất ≥ (%)', 'Skip if soil moisture ≥ (%)')}>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={scheduleForm.maxSoilMoisturePercent}
+                  onChange={e => setScheduleForm(prev => ({ ...prev, maxSoilMoisturePercent: e.target.value }))}
+                  placeholder="60"
+                />
+              </FieldLabel>
+              <FieldLabel label={tr('Bỏ qua nếu xác suất mưa ≥ (%)', 'Skip if rain probability ≥ (%)')}>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={scheduleForm.skipIfRainProbabilityAtLeast}
+                  onChange={e => setScheduleForm(prev => ({ ...prev, skipIfRainProbabilityAtLeast: e.target.value }))}
+                  placeholder="60"
+                />
+              </FieldLabel>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

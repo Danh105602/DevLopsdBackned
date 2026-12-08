@@ -8,6 +8,8 @@ logs/
 Output/
 Firmware/
 Tools/
+SmartFarm.Tests/
+.github/
 *.docx
 *.pptx
 *.user

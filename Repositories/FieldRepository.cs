@@ -48,6 +48,7 @@ namespace WebApplication1.Repositories
             existing.SoilType = field.SoilType;
             existing.Area = field.Area;
             existing.Description = field.Description;
+            existing.BoundaryGeoJson = field.BoundaryGeoJson;
 
             await _context.SaveChangesAsync();
 

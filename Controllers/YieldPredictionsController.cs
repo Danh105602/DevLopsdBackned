@@ -19,11 +19,13 @@ public sealed class YieldPredictionsController : ControllerBase
     private const int MinimumTrainingSeasons = 3;
     private readonly AppDbContext _db;
     private readonly IOwnershipService _ownership;
+    private readonly IYieldMlService _ml;
 
-    public YieldPredictionsController(AppDbContext db, IOwnershipService ownership)
+    public YieldPredictionsController(AppDbContext db, IOwnershipService ownership, IYieldMlService ml)
     {
         _db = db;
         _ownership = ownership;
+        _ml = ml;
     }
 
     [HttpGet]
@@ -48,21 +50,15 @@ public sealed class YieldPredictionsController : ControllerBase
     public async Task<IActionResult> EvaluateBaseline([FromQuery] int farmId, [FromQuery] int? cropId)
     {
         if (!await CanAccessFarmAsync(farmId)) return Forbid();
-        var yields = (await GetHistoricalYields(farmId, cropId)).Select(x => (double)x.YieldKgPerHectare).ToArray();
-        if (yields.Length < MinimumTrainingSeasons)
-            return Ok(new YieldModelEvaluationDto("HistoricalMeanBaseline · leave-one-season-out", yields.Length,
-                null, null, null, ReadinessMessage(yields.Length)));
-        var actualMean = yields.Average();
-        var errors = yields.Select((actual, index) => actual - yields.Where((_, i) => i != index).Average()).ToArray();
-        var mae = errors.Average(Math.Abs);
-        var rmse = Math.Sqrt(errors.Average(x => x * x));
-        var residualSum = errors.Sum(x => x * x);
-        var totalSum = yields.Sum(x => (x - actualMean) * (x - actualMean));
-        var rSquared = totalSum > 0 ? (decimal?)(1d - residualSum / totalSum) : null;
-        return Ok(new YieldModelEvaluationDto("HistoricalMeanBaseline · leave-one-season-out", yields.Length,
-            decimal.Round((decimal)mae, 2), decimal.Round((decimal)rmse, 2),
-            rSquared.HasValue ? decimal.Round(rSquared.Value, 4) : null,
-            "Metrics evaluate the historical baseline only; they do not represent a trained ML model."));
+        var history = await GetHistoricalYields(farmId, cropId);
+        var eval = _ml.Evaluate(history);
+        return Ok(new YieldModelEvaluationDto(
+            eval.Method,
+            eval.SeasonCount,
+            eval.MaeKgPerHectare,
+            eval.RmseKgPerHectare,
+            eval.RSquared,
+            eval.StatusMessage));
     }
 
     [HttpGet("features/{plantingId:int}")]
@@ -78,9 +74,16 @@ public sealed class YieldPredictionsController : ControllerBase
     {
         var preview = await BuildFeaturePreview(plantingId);
         if (preview is null) return NotFound();
-        var perHectare = preview.HistoricalSeasonCount >= MinimumTrainingSeasons
-            ? decimal.Round(preview.HistoricalYields.Average(x => x.YieldKgPerHectare), 2)
-            : (decimal?)null;
+
+        var mlResult = _ml.PredictYieldPerHectare(preview, preview.HistoricalYields);
+        var perHectare = mlResult?.YieldKgPerHectare;
+        var method = mlResult?.Method ?? "HistoricalMeanBaseline";
+        var isMl = mlResult?.IsMachineLearningModel ?? false;
+        var status = mlResult is null
+            ? YieldPredictionStatuses.InsufficientData
+            : (isMl ? YieldPredictionStatuses.MachineLearningEstimate : YieldPredictionStatuses.BaselineEstimate);
+        var readinessMsg = mlResult?.ReadinessMessage ?? ReadinessMessage(preview.HistoricalSeasonCount, method);
+
         var prediction = new YieldPrediction
         {
             FarmId = preview.FarmId,
@@ -89,8 +92,8 @@ public sealed class YieldPredictionsController : ControllerBase
             HistoricalYieldKgPerHectare = perHectare,
             PredictedQuantityKg = perHectare.HasValue ? decimal.Round(perHectare.Value * preview.AreaHectares, 2) : null,
             TrainingSeasonCount = preview.HistoricalSeasonCount,
-            Status = perHectare.HasValue ? YieldPredictionStatuses.BaselineEstimate : YieldPredictionStatuses.InsufficientData,
-            Method = "HistoricalMeanBaseline",
+            Status = status,
+            Method = method,
             FeaturesJson = JsonSerializer.Serialize(preview)
         };
         _db.YieldPredictions.Add(prediction);
@@ -98,8 +101,8 @@ public sealed class YieldPredictionsController : ControllerBase
         var cropName = preview.CropName;
         return Ok(new YieldPredictionDto(prediction.Id, prediction.FarmId, prediction.PlantingId, cropName,
             prediction.AreaHectares, prediction.PredictedQuantityKg, prediction.HistoricalYieldKgPerHectare,
-            prediction.TrainingSeasonCount, prediction.Status, prediction.Method, false,
-            prediction.GeneratedAtUtc, ReadinessMessage(prediction.TrainingSeasonCount)));
+            prediction.TrainingSeasonCount, prediction.Status, prediction.Method, isMl,
+            prediction.GeneratedAtUtc, readinessMsg));
     }
 
     private async Task<YieldFeaturePreviewDto?> BuildFeaturePreview(int plantingId)
@@ -231,12 +234,24 @@ public sealed class YieldPredictionsController : ControllerBase
 
     private bool TryGetUserId(out int userId) => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-    private static string ReadinessMessage(int count) => count >= MinimumTrainingSeasons
-        ? "Historical baseline is available; this is not a trained ML model."
-        : $"Need at least {MinimumTrainingSeasons} real prior harvest seasons for a baseline; found {count}. No yield value has been fabricated.";
+    private static string ReadinessMessage(int count, string? method = null)
+    {
+        if (!string.IsNullOrWhiteSpace(method) && method.Contains("ML.NET", StringComparison.OrdinalIgnoreCase))
+            return $"Dự báo bằng mô hình ML.NET SdcaRegression huấn luyện từ {count} vụ thu hoạch thực tế.";
+        if (count >= 4)
+            return $"Đã đủ {count} vụ thu hoạch lịch sử — sẵn sàng huấn luyện tự động ML.NET SdcaRegression.";
+        if (count >= MinimumTrainingSeasons)
+            return $"Đủ {count} vụ cho ước lượng HistoricalMeanBaseline (thêm 1 vụ nữa để kích hoạt ML.NET SdcaRegression).";
+        return $"Cần tối thiểu {MinimumTrainingSeasons} vụ thu hoạch trước đó cho Baseline và 4 vụ cho ML.NET; hiện có {count}.";
+    }
 
-    private static YieldPredictionDto Map(YieldPrediction x) => new(x.Id, x.FarmId, x.PlantingId,
-        x.Planting?.Crop?.Name ?? "", x.AreaHectares, x.PredictedQuantityKg, x.HistoricalYieldKgPerHectare,
-        x.TrainingSeasonCount, x.Status, x.Method, false, x.GeneratedAtUtc, ReadinessMessage(x.TrainingSeasonCount));
+    private static YieldPredictionDto Map(YieldPrediction x)
+    {
+        var isMl = x.Method.Contains("ML.NET", StringComparison.OrdinalIgnoreCase);
+        return new(x.Id, x.FarmId, x.PlantingId,
+            x.Planting?.Crop?.Name ?? "", x.AreaHectares, x.PredictedQuantityKg, x.HistoricalYieldKgPerHectare,
+            x.TrainingSeasonCount, x.Status, x.Method, isMl, x.GeneratedAtUtc,
+            ReadinessMessage(x.TrainingSeasonCount, x.Method));
+    }
 
 }

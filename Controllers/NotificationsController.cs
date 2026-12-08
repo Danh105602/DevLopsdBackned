@@ -10,8 +10,27 @@ namespace WebApplication1.Controllers;
 public sealed class NotificationsController : ControllerBase
 {
     private readonly ITelegramNotificationService _telegram;
+    private readonly IMqttPumpPublisher _mqtt;
 
-    public NotificationsController(ITelegramNotificationService telegram) => _telegram = telegram;
+    public NotificationsController(ITelegramNotificationService telegram, IMqttPumpPublisher mqtt)
+    {
+        _telegram = telegram;
+        _mqtt = mqtt;
+    }
+
+    [HttpGet("mqtt/status")]
+    public IActionResult MqttStatus() => Ok(new
+    {
+        configured = _mqtt.IsConfigured,
+        connected = _mqtt.IsConnected,
+        broker = _mqtt.BrokerSummary,
+        topicPrefix = _mqtt.TopicPrefix,
+        telemetryTopicPattern = $"{_mqtt.TopicPrefix}/{{deviceCode}}/telemetry",
+        pumpTopicPattern = $"{_mqtt.TopicPrefix}/{{deviceCode}}/pump",
+        hint = _mqtt.IsConfigured
+            ? null
+            : "Thiết lập Mqtt__Host, Mqtt__Port (8883), Mqtt__Username, Mqtt__Password (HiveMQ Cloud / EMQX) để bật truyền nhận IoT 2 chiều qua MQTT song song với HTTP REST."
+    });
 
     [HttpGet("telegram/status")]
     public IActionResult TelegramStatus() => Ok(new

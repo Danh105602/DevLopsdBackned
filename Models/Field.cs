@@ -20,6 +20,8 @@ namespace WebApplication1.Models
         [MaxLength(500)]
         public string Description { get; set; } = string.Empty;
 
+        public string? BoundaryGeoJson { get; set; }
+
         // Navigation
         public Farm? Farm { get; set; } = null!;
 

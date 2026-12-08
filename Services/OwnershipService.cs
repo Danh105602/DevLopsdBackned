@@ -10,6 +10,7 @@ namespace WebApplication1.Services
         Task<bool> FieldExistsAsync(int fieldId);
         Task<bool> OwnsPlantingAsync(int plantingId, int userId);
         Task<bool> PlantingExistsAsync(int plantingId);
+        Task<bool> OwnsSensorDeviceAsync(int sensorDeviceId, int userId);
         Task<DateTime?> GetPlantingDateAsync(int plantingId);
     }
 
@@ -54,6 +55,13 @@ namespace WebApplication1.Services
             return _context.Plantings
                 .AsNoTracking()
                 .AnyAsync(p => p.Id == plantingId);
+        }
+
+        public Task<bool> OwnsSensorDeviceAsync(int sensorDeviceId, int userId)
+        {
+            return _context.SensorDevices
+                .AsNoTracking()
+                .AnyAsync(d => d.Id == sensorDeviceId && d.Field!.Farm!.OwnerId == userId);
         }
 
         public Task<DateTime?> GetPlantingDateAsync(int plantingId)

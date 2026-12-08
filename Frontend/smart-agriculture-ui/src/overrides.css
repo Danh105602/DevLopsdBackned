@@ -522,3 +522,314 @@ html[data-theme="dark"] .qr-chip-btn { border-color: #3c5841; background: #283b2
   .trace-topbar { display: none !important; }
   .trace-page { background: #fff !important; }
 }
+
+
+/* ==========================================
+   Feature #9: Field Polygon Map Picker
+   ========================================== */
+.polygon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.polygon-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.polygon-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.polygon-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.polygon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.polygon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.polygon-btn.danger:hover:not(:disabled) {
+  color: #c2410c;
+  border-color: rgba(194, 65, 12, 0.35);
+}
+
+.polygon-map {
+  position: relative;
+  width: 100%;
+  height: 270px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #dde7dd;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+.polygon-tiles {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  pointer-events: none;
+}
+
+.polygon-tiles img {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  pointer-events: none;
+}
+
+.polygon-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.polygon-zoom {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 5;
+}
+
+.polygon-zoom button {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: rgba(255, 255, 255, 0.94);
+  color: #1d2d22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.polygon-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.polygon-badge {
+  margin-left: auto;
+  font-size: 0.72rem;
+}
+
+/* ==========================================
+   Feature #8 & #5: Scheduled Irrigation & MQTT
+   ========================================== */
+.iot-schedule-section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.iot-schedule-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.iot-schedule-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 3px;
+  font-size: 0.98rem;
+}
+
+.iot-schedule-head small {
+  color: var(--ink-muted);
+  display: block;
+}
+
+.iot-schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.iot-schedule-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft, rgba(127, 150, 127, 0.06));
+}
+
+.iot-schedule-row.disabled {
+  opacity: 0.6;
+}
+
+.iot-schedule-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(58, 125, 76, 0.14);
+  color: #2c6d40;
+  white-space: nowrap;
+}
+
+[data-theme='dark'] .iot-schedule-time {
+  background: rgba(94, 179, 118, 0.18);
+  color: #9be2b0;
+}
+
+.iot-schedule-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.iot-schedule-copy small {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+
+.iot-schedule-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #366c49;
+}
+
+[data-theme='dark'] .iot-schedule-status {
+  color: #8fd2a5;
+}
+
+.iot-schedule-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.iot-schedule-empty {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.iot-day-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.iot-day-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.iot-day-pill.active {
+  background: #2f7d48;
+  border-color: #2f7d48;
+  color: #ffffff;
+}
+
+.iot-mqtt-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft, rgba(127, 150, 127, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.iot-mqtt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.iot-mqtt-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.92rem;
+}
+
+.iot-mqtt-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.iot-mqtt-topics small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  margin-bottom: 3px;
+}
+
+.iot-mqtt-topics code {
+  display: block;
+  font-size: 0.78rem;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.06);
+  word-break: break-all;
+}
+
+[data-theme='dark'] .iot-mqtt-topics code {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.iot-mqtt-hint {
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}

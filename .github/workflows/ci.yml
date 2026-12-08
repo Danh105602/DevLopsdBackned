@@ -1,0 +1,53 @@
+name: SmartFarm CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-build-and-test:
+    name: Backend (.NET 10) Build & xUnit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore SmartFarm.Tests/SmartFarm.Tests.csproj
+
+      - name: Build Backend Release
+        run: dotnet build WebApplication1.csproj -c Release
+
+      - name: Run xUnit Automated Tests
+        run: dotnet test SmartFarm.Tests/SmartFarm.Tests.csproj -c Release --verbosity normal
+
+  frontend-build:
+    name: Frontend (React + Vite) TypeScript & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: Frontend/smart-agriculture-ui/package-lock.json
+
+      - name: Install Frontend dependencies
+        working-directory: Frontend/smart-agriculture-ui
+        run: npm ci
+
+      - name: Build Frontend production bundle
+        working-directory: Frontend/smart-agriculture-ui
+        run: npm run build

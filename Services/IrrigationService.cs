@@ -25,13 +25,20 @@ public sealed class IrrigationService : IIrrigationService
     private readonly IWeatherService _weather;
     private readonly SensorRealtimePublisher _publisher;
     private readonly ITelegramNotificationService _telegram;
+    private readonly IMqttPumpPublisher _mqtt;
 
-    public IrrigationService(AppDbContext db, IWeatherService weather, SensorRealtimePublisher publisher, ITelegramNotificationService telegram)
+    public IrrigationService(
+        AppDbContext db,
+        IWeatherService weather,
+        SensorRealtimePublisher publisher,
+        ITelegramNotificationService telegram,
+        IMqttPumpPublisher mqtt)
     {
         _db = db;
         _weather = weather;
         _publisher = publisher;
         _telegram = telegram;
+        _mqtt = mqtt;
     }
 
     public Task<SensorDevice?> GetAsync(int deviceId, CancellationToken cancellationToken = default) =>
@@ -56,10 +63,6 @@ public sealed class IrrigationService : IIrrigationService
             device.PumpLastReason = "Irrigation settings updated.";
         await _db.SaveChangesAsync(cancellationToken);
         Publish(device);
-        _ = _telegram.SendAsync(
-            $"⛔ <b>SmartFarm DỪNG BƠM KHẨN CẤP</b>\n" +
-            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
-            $"🕒 {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
         return device;
     }
 
@@ -123,10 +126,6 @@ public sealed class IrrigationService : IIrrigationService
         device.PumpLastReason = "Emergency stop reset; pump remains off.";
         await _db.SaveChangesAsync(cancellationToken);
         Publish(device);
-        _ = _telegram.SendAsync(
-            $"⛔ <b>SmartFarm DỪNG BƠM KHẨN CẤP</b>\n" +
-            $"📡 Thiết bị: <b>{device.Name}</b> (<code>{device.DeviceCode}</code>)\n" +
-            $"🕒 {DateTime.UtcNow.AddHours(7):dd/MM/yyyy HH:mm:ss} (GMT+7)");
         return device;
     }
 
@@ -242,5 +241,9 @@ public sealed class IrrigationService : IIrrigationService
         device.PumpLastReason = reason;
     }
 
-    private void Publish(SensorDevice device) => _publisher.QueuePumpState(device);
+    private void Publish(SensorDevice device)
+    {
+        _publisher.QueuePumpState(device);
+        _ = _mqtt.PublishPumpStateAsync(device);
+    }
 }

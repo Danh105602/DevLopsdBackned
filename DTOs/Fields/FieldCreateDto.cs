@@ -19,5 +19,8 @@ namespace WebApplication1.DTOs.Fields
 
         [MaxLength(500)]
         public string Description { get; set; } = string.Empty;
+
+        [MaxLength(20000)]
+        public string? BoundaryGeoJson { get; set; }
     }
 }
