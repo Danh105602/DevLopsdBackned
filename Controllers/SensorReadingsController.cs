@@ -49,6 +49,16 @@ public class SensorReadingsController : ControllerBase
         return Ok(await _telemetry.GetHistoryAsync(deviceId, startUtc, endUtc, bucket));
     }
 
+    [HttpGet("latest")]
+    public async Task<IActionResult> GetLatest(int deviceId)
+    {
+        var device = await _devices.GetByIdAsync(deviceId);
+        if (device == null) return NotFound();
+        if (!await CanAccessField(device.FieldId)) return Forbid();
+        var latest = await _telemetry.GetLatestAsync(deviceId);
+        return latest == null ? NoContent() : Ok(latest);
+    }
+
     private async Task<bool> CanAccessField(int fieldId)
     {
         if (User.IsInRole("Admin")) return true;

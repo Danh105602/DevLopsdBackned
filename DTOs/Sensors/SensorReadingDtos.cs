@@ -35,6 +35,20 @@ public class SensorReadingReceivedDto
     public DateTime ReceivedAtUtc { get; set; }
 }
 
+public class LatestSensorReadingDto
+{
+    public long Id { get; set; }
+    public int SensorDeviceId { get; set; }
+    public string MessageId { get; set; } = string.Empty;
+    public DateTime MeasuredAtUtc { get; set; }
+    public DateTime ReceivedAtUtc { get; set; }
+    public decimal? TemperatureC { get; set; }
+    public decimal? AirHumidityPercent { get; set; }
+    public decimal? SoilMoisturePercent { get; set; }
+    public decimal? PH { get; set; }
+    public decimal? LightLux { get; set; }
+}
+
 public class SensorHistoryPointDto
 {
     public DateTimeOffset BucketStart { get; set; }

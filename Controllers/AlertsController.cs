@@ -90,6 +90,7 @@ public class AlertsController : ControllerBase
     private static AlertDto Map(Alert alert) => new()
     {
         Id = alert.Id,
+        FarmId = alert.SensorDevice?.Field?.FarmId ?? 0,
         AlertRuleId = alert.AlertRuleId,
         SensorDeviceId = alert.SensorDeviceId,
         SensorReadingId = alert.SensorReadingId,

@@ -243,3 +243,84 @@ html[data-theme="dark"] .farm-map { border-color: #354338; background: #303a30; 
   .finance-page .stats-grid .panel>strong { font-size: 17px; }
   .finance-page .resource-table { min-width: 650px; }
 }
+
+/* IoT Sensors & Irrigation upgrades */
+.iot-notice-success { border-color: #cde3cc; background: #edf7ed; color: #3d6b44; }
+.iot-alert-icon { background: #fbf1e7; color: #c47644; }
+.iot-realtime-pill { margin: 0 !important; font-size: 11px !important; }
+
+.iot-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; margin-bottom: 14px; }
+.iot-kpi-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 13px 14px; border: 1px solid #e7ece5; border-radius: 11px; background: #fff; text-align: left; transition: border-color .15s, box-shadow .15s, transform .12s; }
+.iot-kpi-card:hover { border-color: #c7d9c6; transform: translateY(-1px); }
+.iot-kpi-card.active { border-color: #638b67; background: #f5faf4; box-shadow: 0 0 0 3px #638b6718; }
+.iot-kpi-top { display: flex; align-items: center; gap: 6px; color: #7e8b80; font-size: 11px; font-weight: 600; }
+.iot-kpi-card strong { color: #2f3f33; font: 750 22px/1.15 Manrope, sans-serif; letter-spacing: -.03em; }
+.iot-kpi-card strong span { margin-left: 3px; color: #8c988d; font-size: 11px; font-weight: 500; }
+.iot-kpi-sub { color: #96a196; font-size: 10px; font-style: normal; }
+
+.iot-range-group { display: flex; align-items: center; gap: 6px; color: #879388; font-size: 11px; }
+.iot-range-group button { padding: 5px 9px; border: 1px solid #e4eae2; border-radius: 7px; background: #fff; color: #677569; font-size: 11px; }
+.iot-range-group button.active { border-color: #668c6a; background: #eef5ed; color: #3f6a45; font-weight: 700; }
+
+.iot-identity-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.iot-code-chip { display: inline-flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; padding: 3px 8px; border: 1px solid #e5ebe3; border-radius: 6px; background: #f6f8f5; color: #5f7062; font-size: 11px; }
+.iot-code-chip code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.iot-code-chip:hover { border-color: #c2d5c0; color: #3e6644; }
+.iot-device-actions { flex-wrap: wrap; }
+
+.iot-irrigation-head, .iot-rules-head { flex-wrap: wrap; gap: 12px; }
+.iot-pump-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
+.iot-pump-title-row h3 { margin: 0; }
+.iot-pump-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+.iot-pump-badge.on { background: #e6f4e8; color: #367041; }
+.iot-pump-badge.off { background: #f0f3ef; color: #717e73; }
+.iot-pump-badge.danger { background: #fbeae8; color: #b84b42; }
+
+.iot-mode-segment { display: inline-flex; padding: 3px; border: 1px solid #e4eae2; border-radius: 9px; background: #f6f8f5; gap: 2px; }
+.iot-mode-segment button { padding: 6px 11px; border: 0; border-radius: 6px; background: transparent; color: #6e7c70; font-size: 11px; font-weight: 600; }
+.iot-mode-segment button.active { background: #fff; color: #386240; box-shadow: 0 1px 3px #1e332214; }
+.iot-mode-segment button:disabled { opacity: .6; cursor: not-allowed; }
+.iot-mode-help { margin: 8px 0 14px; color: #748275; font-size: 12px; line-height: 1.5; }
+
+.iot-irrigation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.iot-pump-reason { display: flex; align-items: center; gap: 7px; margin: 4px 0 12px; padding: 9px 12px; border: 1px solid #e8eee6; border-radius: 8px; background: #f8faf7; color: #677669; font-size: 12px; }
+.iot-pump-reason b { color: #394b3d; }
+.iot-irrigation-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.iot-safety-hint { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; color: #b26e3c; font-size: 12px; }
+
+.iot-urgent-symbol { background: #fbece9 !important; color: #be544a !important; }
+.iot-alert-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+
+.iot-setup-modal { display: flex; flex-direction: column; gap: 14px; }
+.iot-snippet-box { margin-top: 10px; border: 1px solid #e4eae2; border-radius: 9px; overflow: hidden; background: #f8faf7; }
+.iot-snippet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-bottom: 1px solid #e4eae2; background: #f1f5ef; color: #4d5f50; font-size: 11px; font-weight: 700; }
+.iot-snippet-head button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #d5e0d4; border-radius: 6px; background: #fff; color: #446d4b; font-size: 11px; font-weight: 600; }
+.iot-snippet-box pre { margin: 0; padding: 11px; overflow-x: auto; color: #36473a; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; line-height: 1.5; }
+
+.iot-sim-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #e4eae2; border-radius: 9px; background: #fbfcfa; }
+.iot-sim-head { display: flex; flex-direction: column; gap: 4px; }
+.iot-sim-head strong { color: #394b3d; font-size: 12px; }
+.iot-sim-head small { color: #7e8b80; font-size: 11px; line-height: 1.45; }
+.iot-sim-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.iot-sim-result { margin: 0; padding: 8px 10px; border-radius: 7px; background: #eef5ed; color: #3d6b44; font-size: 12px; }
+.iot-sim-actions { display: flex; justify-content: flex-end; }
+
+html[data-theme="dark"] .iot-kpi-card { background: #202d23; border-color: #354338; }
+html[data-theme="dark"] .iot-kpi-card.active { background: #27382b; border-color: #6b9a72; }
+html[data-theme="dark"] .iot-kpi-card strong { color: #e2ebe2; }
+html[data-theme="dark"] .iot-code-chip, html[data-theme="dark"] .iot-mode-segment, html[data-theme="dark"] .iot-pump-reason, html[data-theme="dark"] .iot-snippet-box, html[data-theme="dark"] .iot-sim-form { background: #253329; border-color: #354338; color: #d0ddd1; }
+html[data-theme="dark"] .iot-mode-segment button.active { background: #324636; color: #dce8dc; }
+html[data-theme="dark"] .iot-snippet-head { background: #202d23; border-color: #354338; color: #dce6dc; }
+html[data-theme="dark"] .iot-snippet-box pre, html[data-theme="dark"] .iot-pump-reason b, html[data-theme="dark"] .iot-sim-head strong { color: #dce6dc; }
+html[data-theme="dark"] .iot-range-group button { background: #253329; border-color: #354338; color: #c4d2c5; }
+html[data-theme="dark"] .iot-range-group button.active { background: #314635; border-color: #6d9873; color: #e2eee2; }
+
+@media (max-width: 960px) {
+  .iot-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .iot-irrigation-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .iot-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iot-sim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .iot-alert-actions { width: 100%; justify-content: flex-end; }
+}

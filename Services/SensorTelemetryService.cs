@@ -10,6 +10,7 @@ public sealed record SensorIngestResult(SensorReading? Reading, bool Duplicate, 
 public interface ISensorTelemetryService
 {
     Task<SensorIngestResult> IngestAsync(SensorDevice device, SensorReadingIngestDto input);
+    Task<LatestSensorReadingDto?> GetLatestAsync(int deviceId);
     Task<List<SensorHistoryPointDto>> GetHistoryAsync(int deviceId, DateTime fromUtc, DateTime toUtc, string bucket);
 }
 
@@ -85,6 +86,26 @@ public class SensorTelemetryService : ISensorTelemetryService
         foreach (var alert in emittedAlerts) _publisher.QueueAlert(device, alert);
         return new SensorIngestResult(reading, false, emittedAlerts);
     }
+
+    public Task<LatestSensorReadingDto?> GetLatestAsync(int deviceId) =>
+        _context.SensorReadings.AsNoTracking()
+            .Where(r => r.SensorDeviceId == deviceId)
+            .OrderByDescending(r => r.MeasuredAtUtc)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new LatestSensorReadingDto
+            {
+                Id = r.Id,
+                SensorDeviceId = r.SensorDeviceId,
+                MessageId = r.MessageId,
+                MeasuredAtUtc = r.MeasuredAtUtc,
+                ReceivedAtUtc = r.ReceivedAtUtc,
+                TemperatureC = r.TemperatureC,
+                AirHumidityPercent = r.AirHumidityPercent,
+                SoilMoisturePercent = r.SoilMoisturePercent,
+                PH = r.PH,
+                LightLux = r.LightLux
+            })
+            .FirstOrDefaultAsync();
 
     public async Task<List<SensorHistoryPointDto>> GetHistoryAsync(
         int deviceId, DateTime fromUtc, DateTime toUtc, string bucket)
