@@ -23,6 +23,9 @@ namespace WebApplication1.DTOs.PestIncident
         public DateTime? ResolutionDate { get; set; }
         public string Notes { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
+        public DateTime? ActivePhiUntil { get; set; }
+        public decimal TotalTreatmentCostVnd { get; set; }
+        public string? ResistanceWarning { get; set; }
         public List<PestTreatmentResponseDto> Treatments { get; set; } = [];
         public List<PestInspectionResponseDto> Inspections { get; set; } = [];
         public List<PestAttachmentResponseDto> Attachments { get; set; } = [];

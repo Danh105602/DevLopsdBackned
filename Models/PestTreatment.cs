@@ -11,6 +11,8 @@ namespace WebApplication1.Models
         [MaxLength(100)] public string ActiveIngredient { get; set; } = string.Empty;
         [MaxLength(50)] public string Dosage { get; set; } = string.Empty;
         public decimal? TreatedArea { get; set; }
+        public int? PreHarvestIntervalDays { get; set; }
+        public decimal? CostVnd { get; set; }
         public DateTime TreatmentDate { get; set; }
         public int PerformedByUserId { get; set; }
         [MaxLength(1000)] public string Notes { get; set; } = string.Empty;

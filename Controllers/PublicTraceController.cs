@@ -84,7 +84,11 @@ public sealed class PublicTraceController : ControllerBase
                 {
                     t.TreatmentMethod,
                     t.ProductName,
-                    t.TreatmentDate
+                    t.TreatmentDate,
+                    t.PreHarvestIntervalDays,
+                    SafeHarvestDate = t.PreHarvestIntervalDays.HasValue && t.PreHarvestIntervalDays.Value > 0
+                        ? (DateTime?)t.TreatmentDate.Date.AddDays(t.PreHarvestIntervalDays.Value)
+                        : null
                 }).ToList()
             })
             .ToListAsync(cancellationToken);
@@ -128,10 +132,37 @@ public sealed class PublicTraceController : ControllerBase
             }
         }
 
+        var allTreatments = pestLogs.SelectMany(p => p.Treatments).ToList();
+        var hasChemical = allTreatments.Any(t => string.Equals(t.TreatmentMethod, "Chemical", StringComparison.OrdinalIgnoreCase));
+        var latestSafeDate = allTreatments
+            .Where(t => t.SafeHarvestDate.HasValue)
+            .Select(t => t.SafeHarvestDate!.Value)
+            .OrderByDescending(d => d)
+            .Cast<DateTime?>()
+            .FirstOrDefault();
+        var phiViolated = latestSafeDate.HasValue && harvest.HarvestDate.Date < latestSafeDate.Value.Date;
+        var phiCompliance = new
+        {
+            Status = !hasChemical && !latestSafeDate.HasValue
+                ? "NoChemicalUsed"
+                : phiViolated
+                    ? "Caution"
+                    : "SafeVerified",
+            LatestSafeHarvestDate = latestSafeDate,
+            Message = !hasChemical && !latestSafeDate.HasValue
+                ? "Không ghi nhận sử dụng thuốc bảo vệ thực vật hóa học trong vụ mùa."
+                : phiViolated
+                    ? $"Cần kiểm tra lại: ngày thu hoạch sớm hơn mốc cách ly PHI ({latestSafeDate:dd/MM/yyyy})."
+                    : latestSafeDate.HasValue
+                        ? $"Đạt chuẩn thời gian cách ly an toàn BVTV (hết cách ly từ {latestSafeDate:dd/MM/yyyy}, thu hoạch ngày {harvest.HarvestDate:dd/MM/yyyy})."
+                        : "Có ghi nhận xử lý dịch hại an toàn trong vụ mùa."
+        };
+
         return Ok(new
         {
             TraceCode = $"SF-H{harvest.Id:D5}",
             VerifiedAtUtc = DateTime.UtcNow,
+            PhiCompliance = phiCompliance,
             Harvest = new
             {
                 harvest.Id,

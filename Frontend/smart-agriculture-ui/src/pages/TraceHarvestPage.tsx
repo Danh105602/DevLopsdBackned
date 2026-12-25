@@ -21,6 +21,7 @@ import { Loading } from '../components/Primitives'
 type TraceData = {
   traceCode: string
   verifiedAtUtc: string
+  phiCompliance?: { status: 'NoChemicalUsed' | 'SafeVerified' | 'Caution'; latestSafeHarvestDate?: string | null; message: string }
   harvest: { id: number; harvestDate: string; quantityKg: number; quality?: string; notes?: string }
   crop: { name: string; category?: string; growthDays: number; description?: string }
   planting: { id: number; plantingDate: string; expectedHarvestDate?: string; status: string }
@@ -154,6 +155,12 @@ export function TraceHarvestPage() {
                   <strong>{data.origin.producerName}</strong>
                 </div>
               </div>
+              {data.phiCompliance && (
+                <div className={`trace-phi-badge ${data.phiCompliance.status === 'Caution' ? 'caution' : 'safe'}`}>
+                  <ShieldCheck size={16} />
+                  <span>{data.phiCompliance.message}</span>
+                </div>
+              )}
             </section>
 
             <section className="panel trace-section">

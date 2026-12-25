@@ -2,8 +2,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 using WebApplication1.Authorization;
+using WebApplication1.Data;
 using WebApplication1.Models;
 using WebApplication1.Services;
 using WebApplication1.DTOs.Harvest;
@@ -16,13 +18,16 @@ namespace WebApplication1.Controllers
     {
         private readonly IHarvestService _service;
         private readonly IOwnershipService _ownership;
+        private readonly AppDbContext _db;
 
         public HarvestController(
             IHarvestService service,
-            IOwnershipService ownership)
+            IOwnershipService ownership,
+            AppDbContext db)
         {
             _service = service;
             _ownership = ownership;
+            _db = db;
         }
 
         // GET: api/Harvest
@@ -217,6 +222,26 @@ namespace WebApplication1.Controllers
                 return "Planting was not found.";
             if (harvestDate.Date < plantingDate.Value.Date)
                 return "Harvest date cannot be before the planting date.";
+
+            // PHI (Pre-Harvest Interval) safety guard
+            var phiTreatments = await _db.PestTreatments.AsNoTracking()
+                .Where(t => t.PestIncident!.PlantingId == plantingId &&
+                            t.PreHarvestIntervalDays.HasValue &&
+                            t.PreHarvestIntervalDays.Value > 0)
+                .Select(t => new { t.ProductName, t.TreatmentDate, Phi = t.PreHarvestIntervalDays!.Value })
+                .ToListAsync();
+
+            var blocking = phiTreatments
+                .Select(t => new { t.ProductName, SafeDate = t.TreatmentDate.Date.AddDays(t.Phi) })
+                .Where(x => harvestDate.Date < x.SafeDate)
+                .OrderByDescending(x => x.SafeDate)
+                .FirstOrDefault();
+
+            if (blocking is not null)
+            {
+                var label = string.IsNullOrWhiteSpace(blocking.ProductName) ? "chế phẩm BVTV" : blocking.ProductName;
+                return $"Không thể thu hoạch ngày {harvestDate:dd/MM/yyyy} vì đang trong thời gian cách ly (PHI) của {label}. Ngày thu hoạch an toàn sớm nhất là {blocking.SafeDate:dd/MM/yyyy}.";
+            }
 
             return null;
         }

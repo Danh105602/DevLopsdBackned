@@ -178,6 +178,7 @@ namespace WebApplication1.Data
             {
                 entity.Property(x => x.CreatedAt).HasDefaultValueSql(utcNowSql);
                 entity.Property(x => x.TreatedArea).HasPrecision(12, 2);
+                entity.Property(x => x.CostVnd).HasPrecision(18, 2);
                 entity.HasIndex(x => new { x.PestIncidentId, x.TreatmentDate });
                 entity.HasOne(x => x.PestIncident).WithMany(x => x.Treatments)
                     .HasForeignKey(x => x.PestIncidentId).OnDelete(DeleteBehavior.Cascade);

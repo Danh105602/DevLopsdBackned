@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using WebApplication1.Authorization;
+using WebApplication1.Data;
 using WebApplication1.DTOs.PestIncident;
 using WebApplication1.Models;
 using WebApplication1.Services;
@@ -16,13 +18,28 @@ namespace WebApplication1.Controllers
         private readonly IOwnershipService _ownership;
         private readonly IAuditLogService _auditLog;
         private readonly IFileService _files;
+        private readonly AppDbContext _db;
+        private readonly IPestRiskForecastService _riskForecast;
+        private readonly ITelegramNotificationService _telegram;
         private static readonly string[] TreatmentMethods = ["Manual", "Biological", "Chemical", "Cultivation", "Other"];
         private static readonly string[] Assessments = ["Improving", "Unchanged", "Worsening", "Controlled"];
 
-        public PestIncidentController(IPestIncidentService service, IOwnershipService ownership,
-            IAuditLogService auditLog, IFileService files)
+        public PestIncidentController(
+            IPestIncidentService service,
+            IOwnershipService ownership,
+            IAuditLogService auditLog,
+            IFileService files,
+            AppDbContext db,
+            IPestRiskForecastService riskForecast,
+            ITelegramNotificationService telegram)
         {
-            _service = service; _ownership = ownership; _auditLog = auditLog; _files = files;
+            _service = service;
+            _ownership = ownership;
+            _auditLog = auditLog;
+            _files = files;
+            _db = db;
+            _riskForecast = riskForecast;
+            _telegram = telegram;
         }
 
         [HttpGet]
@@ -77,25 +94,23 @@ namespace WebApplication1.Controllers
             });
         }
 
+        [HttpGet("risk-forecast")]
+        [Authorize(Policy = Permissions.PestIncidentRead)]
+        public async Task<IActionResult> RiskForecast(CancellationToken cancellationToken)
+        {
+            var isAdmin = User.IsInRole("Admin");
+            int? ownerId = TryGetUserId(out var uid) ? uid : null;
+            if (!isAdmin && ownerId is null) return Unauthorized();
+
+            var forecast = await _riskForecast.GetRiskForecastAsync(ownerId, isAdmin, cancellationToken);
+            return Ok(forecast);
+        }
+
         [HttpGet("library")]
         [Authorize(Policy = Permissions.PestIncidentRead)]
         public IActionResult Library([FromQuery] string? search, [FromQuery] string? category)
         {
-            var items = new[]
-            {
-                new { name = "Sâu ăn lá", category = "Pest", crops = new[] { "Rau cải", "Cà chua" }, symptoms = "Lá có vết ăn khuyết hoặc lỗ; cần xác nhận trực tiếp trên cây.", prevention = "Kiểm tra ruộng định kỳ, vệ sinh tàn dư và bảo vệ thiên địch." },
-                new { name = "Rầy", category = "Pest", crops = new[] { "Lúa", "Rau màu" }, symptoms = "Có thể thấy côn trùng nhỏ tập trung ở thân hoặc mặt dưới lá; cần xác nhận tại ruộng.", prevention = "Theo dõi mật độ, giữ vệ sinh đồng ruộng và bảo tồn thiên địch." },
-                new { name = "Bọ trĩ", category = "Pest", crops = new[] { "Ớt", "Hành", "Dưa" }, symptoms = "Lá non có thể bạc màu hoặc biến dạng; triệu chứng có thể giống nguyên nhân khác.", prevention = "Kiểm tra chồi non, làm cỏ ký chủ và theo dõi thường xuyên." },
-                new { name = "Phấn trắng", category = "FungalDisease", crops = new[] { "Dưa", "Đậu", "Rau" }, symptoms = "Các mảng trắng dạng bột có thể xuất hiện trên lá.", prevention = "Tạo độ thông thoáng, tránh tưới làm ướt tán kéo dài và loại bỏ lá bệnh." },
-                new { name = "Thán thư", category = "FungalDisease", crops = new[] { "Ớt", "Cà chua", "Cây ăn quả" }, symptoms = "Có thể xuất hiện đốm hoại tử trên lá, thân hoặc quả.", prevention = "Dùng hạt giống khỏe, vệ sinh dụng cụ và thu gom tàn dư bệnh." },
-                new { name = "Héo xanh", category = "BacterialDisease", crops = new[] { "Cà chua", "Ớt", "Khoai tây" }, symptoms = "Cây héo nhanh; cần chẩn đoán vì có nhiều nguyên nhân gây héo.", prevention = "Luân canh, vệ sinh dụng cụ và quản lý nguồn nước, đất." },
-                new { name = "Khảm lá", category = "ViralDisease", crops = new[] { "Ớt", "Cà chua", "Dưa" }, symptoms = "Lá loang lổ hoặc biến dạng; cần xác nhận để phân biệt thiếu dinh dưỡng.", prevention = "Dùng cây giống khỏe, vệ sinh dụng cụ và kiểm soát côn trùng môi giới." },
-                new { name = "Thiếu dinh dưỡng", category = "Nutrition", crops = new[] { "Nhiều loại cây" }, symptoms = "Vàng lá hoặc sinh trưởng kém; biểu hiện phụ thuộc chất thiếu và điều kiện đất.", prevention = "Theo dõi đất, nước và dinh dưỡng; xác nhận nguyên nhân trước khi bổ sung." }
-            };
-            var result = items.Where(x => string.IsNullOrWhiteSpace(category) || x.category == category)
-                .Where(x => string.IsNullOrWhiteSpace(search) || x.name.Contains(search, StringComparison.OrdinalIgnoreCase) || x.crops.Any(c => c.Contains(search, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-            return Ok(result);
+            return Ok(_riskForecast.GetIpmLibrary(search, category));
         }
 
         [HttpGet("{id:int}")]
@@ -134,6 +149,19 @@ namespace WebApplication1.Controllers
             };
             var created = await _service.CreateAsync(incident);
             var hydrated = await _service.GetByIdAsync(created.Id) ?? created;
+
+            if (hydrated.Severity == PestIncidentSeverities.Critical)
+            {
+                var farmName = hydrated.Planting?.Field?.Farm?.Name ?? "Nông trại";
+                var fieldName = hydrated.Planting?.Field?.Name ?? $"Thửa #{hydrated.Planting?.FieldId}";
+                var cropName = hydrated.Planting?.Crop?.Name ?? "Cây trồng";
+                _ = _telegram.SendAsync(
+                    $"🚨 <b>SmartFarm CẢNH BÁO SÂU BỆNH NGHIÊM TRỌNG</b>\n" +
+                    $"🌾 {farmName} · {fieldName} ({cropName})\n" +
+                    $"🐛 Sự cố: <b>{hydrated.PestName}</b>\n" +
+                    $"🕒 Phát hiện: {hydrated.DetectedDate:dd/MM/yyyy}");
+            }
+
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, Map(hydrated));
         }
 
@@ -190,16 +218,78 @@ namespace WebApplication1.Controllers
                 return BadRequest(new { message = "Ngày xử lý phải từ ngày phát hiện đến hôm nay." });
             var treatment = await _service.AddTreatmentAsync(new PestTreatment
             {
-                PestIncidentId = id, TreatmentMethod = dto.TreatmentMethod, ProductName = dto.ProductName.Trim(),
-                ActiveIngredient = dto.ActiveIngredient.Trim(), Dosage = dto.Dosage.Trim(), TreatedArea = dto.TreatedArea,
-                TreatmentDate = dto.TreatmentDate, PerformedByUserId = CurrentUserId(), Notes = dto.Notes.Trim()
+                PestIncidentId = id,
+                TreatmentMethod = dto.TreatmentMethod,
+                ProductName = dto.ProductName.Trim(),
+                ActiveIngredient = dto.ActiveIngredient.Trim(),
+                Dosage = dto.Dosage.Trim(),
+                TreatedArea = dto.TreatedArea,
+                PreHarvestIntervalDays = dto.PreHarvestIntervalDays,
+                CostVnd = dto.CostVnd,
+                TreatmentDate = dto.TreatmentDate,
+                PerformedByUserId = CurrentUserId(),
+                Notes = dto.Notes.Trim()
             });
+
             if (incident.Status == PestIncidentStatuses.Open)
-                await _service.UpdateAsync(id, new PestIncident { PestName = incident.PestName, IncidentType = incident.IncidentType,
-                    IdentificationStatus = incident.IdentificationStatus, Severity = incident.Severity, DetectedDate = incident.DetectedDate,
-                    AffectedArea = incident.AffectedArea, Symptoms = incident.Symptoms, Treatment = incident.Treatment,
-                    Status = PestIncidentStatuses.Treated, Notes = incident.Notes });
-            return Ok(MapTreatment(treatment));
+                await _service.UpdateAsync(id, new PestIncident
+                {
+                    PestName = incident.PestName,
+                    IncidentType = incident.IncidentType,
+                    IdentificationStatus = incident.IdentificationStatus,
+                    Severity = incident.Severity,
+                    DetectedDate = incident.DetectedDate,
+                    AffectedArea = incident.AffectedArea,
+                    Symptoms = incident.Symptoms,
+                    Treatment = incident.Treatment,
+                    Status = PestIncidentStatuses.Treated,
+                    Notes = incident.Notes
+                });
+
+            var followUpCreated = false;
+            if (dto.AutoCreateFollowUpTask)
+            {
+                var followDate = dto.TreatmentDate.Date.AddDays(Math.Clamp(dto.FollowUpDays, 1, 30));
+                _db.CareSchedules.Add(new CareSchedule
+                {
+                    PlantingId = incident.PlantingId,
+                    TaskType = "Kiểm tra sâu bệnh",
+                    ScheduledDate = followDate,
+                    Status = CareScheduleStatuses.Pending,
+                    Notes = $"Tự động nhắc kiểm tra hiệu quả xử lý '{incident.PestName}' ({dto.ProductName.Trim()}).".Trim()
+                });
+                followUpCreated = true;
+            }
+
+            var expenseRecorded = false;
+            if (dto.AutoRecordExpense && dto.CostVnd is > 0 && incident.Planting?.Field?.FarmId is > 0)
+            {
+                var desc = string.IsNullOrWhiteSpace(dto.ProductName)
+                    ? $"Xử lý sâu bệnh: {incident.PestName}"
+                    : $"Xử lý {incident.PestName} ({dto.ProductName.Trim()})";
+                _db.FarmExpenses.Add(new FarmExpense
+                {
+                    FarmId = incident.Planting.Field.FarmId,
+                    PlantingId = incident.PlantingId,
+                    Category = ExpenseCategories.Pesticides,
+                    Description = desc.Length > 160 ? desc[..160] : desc,
+                    Amount = dto.CostVnd.Value,
+                    ExpenseDate = dto.TreatmentDate.Date,
+                    Notes = $"Đồng bộ tự động từ sự cố PD-{incident.Id:D4}."
+                });
+                expenseRecorded = true;
+            }
+
+            if (followUpCreated || expenseRecorded)
+                await _db.SaveChangesAsync();
+
+            var refreshed = await _service.GetByIdAsync(id);
+            var resistanceWarning = refreshed is not null ? DetectResistanceWarning(refreshed.Treatments) : null;
+            var mapped = MapTreatment(treatment);
+            mapped.ResistanceWarning = resistanceWarning;
+            mapped.FollowUpTaskCreated = followUpCreated;
+            mapped.ExpenseRecorded = expenseRecorded;
+            return Ok(mapped);
         }
 
         [HttpGet("{id:int}/inspections")]
@@ -323,25 +413,90 @@ namespace WebApplication1.Controllers
             (current == PestIncidentStatuses.Open && next == PestIncidentStatuses.Treated) ||
             (current == PestIncidentStatuses.Treated && next == PestIncidentStatuses.Resolved);
 
-        private static PestIncidentResponseDto Map(PestIncident item) => new()
+        private static PestIncidentResponseDto Map(PestIncident item)
         {
-            Id = item.Id, PlantingId = item.PlantingId, FarmId = item.Planting?.Field?.FarmId ?? 0,
-            FarmName = item.Planting?.Field?.Farm?.Name ?? string.Empty, FieldId = item.Planting?.FieldId ?? 0,
-            FieldName = item.Planting?.Field?.Name ?? string.Empty, CropId = item.Planting?.CropId ?? 0,
-            CropName = item.Planting?.Crop?.Name ?? string.Empty, ReportedBy = item.ReportedBy?.Username,
-            PestName = item.PestName, IncidentType = item.IncidentType, IdentificationStatus = item.IdentificationStatus,
-            Severity = item.Severity, DetectedDate = item.DetectedDate, AffectedArea = item.AffectedArea,
-            Symptoms = item.Symptoms, Treatment = item.Treatment, Status = item.Status,
-            ResolutionDate = item.ResolutionDate, Notes = item.Notes, CreatedAt = item.CreatedAt,
-            Treatments = item.Treatments.OrderBy(x => x.TreatmentDate).Select(MapTreatment).ToList(),
-            Inspections = item.Inspections.OrderBy(x => x.InspectionDate).Select(MapInspection).ToList(),
-            Attachments = item.Attachments.OrderBy(x => x.CreatedAt).Select(MapAttachment).ToList()
-        };
+            var todayUtc = DateTime.UtcNow.Date;
+            var activePhi = item.Treatments
+                .Where(t => t.PreHarvestIntervalDays is > 0)
+                .Select(t => t.TreatmentDate.Date.AddDays(t.PreHarvestIntervalDays!.Value))
+                .Where(d => d >= todayUtc)
+                .OrderByDescending(d => d)
+                .Cast<DateTime?>()
+                .FirstOrDefault();
+
+            return new()
+            {
+                Id = item.Id,
+                PlantingId = item.PlantingId,
+                FarmId = item.Planting?.Field?.FarmId ?? 0,
+                FarmName = item.Planting?.Field?.Farm?.Name ?? string.Empty,
+                FieldId = item.Planting?.FieldId ?? 0,
+                FieldName = item.Planting?.Field?.Name ?? string.Empty,
+                CropId = item.Planting?.CropId ?? 0,
+                CropName = item.Planting?.Crop?.Name ?? string.Empty,
+                ReportedBy = item.ReportedBy?.Username,
+                PestName = item.PestName,
+                IncidentType = item.IncidentType,
+                IdentificationStatus = item.IdentificationStatus,
+                Severity = item.Severity,
+                DetectedDate = item.DetectedDate,
+                AffectedArea = item.AffectedArea,
+                Symptoms = item.Symptoms,
+                Treatment = item.Treatment,
+                Status = item.Status,
+                ResolutionDate = item.ResolutionDate,
+                Notes = item.Notes,
+                CreatedAt = item.CreatedAt,
+                ActivePhiUntil = activePhi,
+                TotalTreatmentCostVnd = item.Treatments.Sum(t => t.CostVnd ?? 0m),
+                ResistanceWarning = DetectResistanceWarning(item.Treatments),
+                Treatments = item.Treatments.OrderBy(x => x.TreatmentDate).Select(MapTreatment).ToList(),
+                Inspections = item.Inspections.OrderBy(x => x.InspectionDate).Select(MapInspection).ToList(),
+                Attachments = item.Attachments.OrderBy(x => x.CreatedAt).Select(MapAttachment).ToList()
+            };
+        }
+
+        public static string? DetectResistanceWarning(IEnumerable<PestTreatment> treatments)
+        {
+            var chemical = treatments
+                .Where(t => !string.IsNullOrWhiteSpace(t.ActiveIngredient))
+                .OrderBy(t => t.TreatmentDate)
+                .ThenBy(t => t.Id)
+                .ToList();
+
+            if (chemical.Count < 2) return null;
+
+            var last = chemical[^1].ActiveIngredient.Trim();
+            var streak = 1;
+            for (var i = chemical.Count - 2; i >= 0; i--)
+            {
+                if (string.Equals(chemical[i].ActiveIngredient.Trim(), last, StringComparison.OrdinalIgnoreCase))
+                    streak++;
+                else
+                    break;
+            }
+
+            return streak >= 2
+                ? $"Cảnh báo nguy cơ kháng thuốc: Hoạt chất \"{last}\" đã được sử dụng {streak} lần liên tiếp. Nên luân phiên sang nhóm hoạt chất khác hoặc kết hợp biện pháp sinh học."
+                : null;
+        }
+
         private static PestTreatmentResponseDto MapTreatment(PestTreatment item) => new()
         {
-            Id = item.Id, TreatmentMethod = item.TreatmentMethod, ProductName = item.ProductName,
-            ActiveIngredient = item.ActiveIngredient, Dosage = item.Dosage, TreatedArea = item.TreatedArea,
-            TreatmentDate = item.TreatmentDate, PerformedBy = item.PerformedBy?.Username, Notes = item.Notes
+            Id = item.Id,
+            TreatmentMethod = item.TreatmentMethod,
+            ProductName = item.ProductName,
+            ActiveIngredient = item.ActiveIngredient,
+            Dosage = item.Dosage,
+            TreatedArea = item.TreatedArea,
+            PreHarvestIntervalDays = item.PreHarvestIntervalDays,
+            SafeHarvestDate = item.PreHarvestIntervalDays is > 0
+                ? item.TreatmentDate.Date.AddDays(item.PreHarvestIntervalDays.Value)
+                : null,
+            CostVnd = item.CostVnd,
+            TreatmentDate = item.TreatmentDate,
+            PerformedBy = item.PerformedBy?.Username,
+            Notes = item.Notes
         };
         private static PestInspectionResponseDto MapInspection(PestInspection item) => new()
         {

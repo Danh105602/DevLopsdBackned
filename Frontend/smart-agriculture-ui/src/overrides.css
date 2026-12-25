@@ -833,3 +833,479 @@ html[data-theme="dark"] .qr-chip-btn { border-color: #3c5841; background: #283b2
   color: var(--ink-muted);
   font-size: 0.8rem;
 }
+
+
+/* ==========================================
+   Farmer-First Pest Protection Center
+   ========================================== */
+.pest-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(47, 125, 72, 0.12);
+  border: 1px solid rgba(47, 125, 72, 0.3);
+  color: #1f5c34;
+  margin-bottom: 14px;
+}
+
+[data-theme='dark'] .pest-toast {
+  color: #a7e8bc;
+  background: rgba(65, 165, 97, 0.16);
+}
+
+.pest-toast button {
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pest-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.pest-tab-badge.danger {
+  background: #c9473a;
+  color: #ffffff;
+}
+
+.pest-risk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 16px;
+}
+
+.pest-risk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 4px solid #598e62;
+}
+
+.pest-risk-card.risk-medium { border-left-color: #d4a135; }
+.pest-risk-card.risk-high { border-left-color: #d97706; }
+.pest-risk-card.risk-critical { border-left-color: #c9473a; }
+
+.pest-risk-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pest-risk-head small {
+  color: var(--ink-muted);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.pest-risk-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.pest-risk-sub {
+  font-weight: 500;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.pest-risk-score {
+  text-align: center;
+  padding: 6px 12px;
+  border-radius: 12px;
+  min-width: 84px;
+  background: rgba(89, 142, 98, 0.14);
+  color: #265f34;
+}
+
+.pest-risk-score.risk-medium { background: rgba(212, 161, 53, 0.16); color: #8c630c; }
+.pest-risk-score.risk-high { background: rgba(217, 119, 6, 0.16); color: #9a4a05; }
+.pest-risk-score.risk-critical { background: rgba(201, 71, 58, 0.16); color: #a6261b; }
+
+[data-theme='dark'] .pest-risk-score { color: #a7e8bc; }
+[data-theme='dark'] .pest-risk-score.risk-medium { color: #f6d57a; }
+[data-theme='dark'] .pest-risk-score.risk-high { color: #fbbf77; }
+[data-theme='dark'] .pest-risk-score.risk-critical { color: #fca5a5; }
+
+.pest-risk-score strong {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.pest-risk-score span {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.pest-risk-summary {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.pest-risk-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pest-risk-metrics span,
+.pest-risk-metrics em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-style: normal;
+  background: var(--surface-soft, rgba(120, 140, 120, 0.09));
+  color: var(--ink);
+}
+
+.pest-risk-metrics em {
+  color: var(--ink-muted);
+  border: 1px dashed var(--line);
+  background: transparent;
+}
+
+.pest-phi-banner,
+.pest-resistance-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.pest-phi-banner {
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: #92400e;
+}
+
+.pest-resistance-banner {
+  background: rgba(201, 71, 58, 0.12);
+  border: 1px solid rgba(201, 71, 58, 0.35);
+  color: #991b1b;
+}
+
+[data-theme='dark'] .pest-phi-banner { color: #fcd34d; }
+[data-theme='dark'] .pest-resistance-banner { color: #fca5a5; }
+
+.pest-risk-block {
+  font-size: 0.85rem;
+}
+
+.pest-risk-block b {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.pest-risk-block ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pest-risk-block.checklist ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+.pest-risk-block.checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--ink);
+}
+
+.pest-risk-block.checklist li svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #367e4a;
+}
+
+.pest-risk-actions {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pest-row-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.pest-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.pest-mini-pill.phi {
+  background: rgba(217, 119, 6, 0.15);
+  color: #9a4a05;
+}
+
+.pest-mini-pill.warn {
+  background: rgba(201, 71, 58, 0.15);
+  color: #a6261b;
+}
+
+[data-theme='dark'] .pest-mini-pill.phi { color: #fcd34d; }
+[data-theme='dark'] .pest-mini-pill.warn { color: #fca5a5; }
+
+.ipm-grid {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)) !important;
+}
+
+.ipm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ipm-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ipm-phi-tag {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.14);
+  color: #9a4a05;
+}
+
+[data-theme='dark'] .ipm-phi-tag { color: #fcd34d; }
+
+.ipm-steps {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft, rgba(120, 140, 120, 0.07));
+  font-size: 0.82rem;
+}
+
+.ipm-steps ol {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ipm-card-footer {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.pest-quick-presets small {
+  display: block;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.pest-preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pest-preset-chips button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.79rem;
+  cursor: pointer;
+}
+
+.pest-preset-chips button.active {
+  background: #2f7d48;
+  border-color: #2f7d48;
+  color: #ffffff;
+}
+
+.pest-severity-picker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.pest-severity-picker .sev-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pest-severity-picker .sev-btn i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.pest-severity-picker .sev-btn.active {
+  border-width: 2px;
+  background: var(--surface-soft, rgba(120, 140, 120, 0.1));
+}
+
+.pest-severity-picker .sev-btn.severity-low.active { border-color: #3f8a54; color: #2d6f40; }
+.pest-severity-picker .sev-btn.severity-medium.active { border-color: #ca9a2e; color: #8c630c; }
+.pest-severity-picker .sev-btn.severity-high.active { border-color: #d97706; color: #9a4a05; }
+.pest-severity-picker .sev-btn.severity-critical.active { border-color: #c9473a; color: #a6261b; }
+
+.pest-camera-drop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: var(--surface-soft, rgba(120, 140, 120, 0.06));
+  color: var(--ink);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.pest-camera-drop input {
+  display: none;
+}
+
+.pest-progression-box {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft, rgba(120, 140, 120, 0.05));
+}
+
+.pest-progression-box b {
+  display: block;
+  font-size: 0.84rem;
+  margin-bottom: 8px;
+}
+
+.pest-phi-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pest-phi-chips {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pest-phi-chips button {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.pest-phi-chips button.active {
+  background: #2f7d48;
+  border-color: #2f7d48;
+  color: #ffffff;
+}
+
+.pest-auto-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-soft, rgba(120, 140, 120, 0.06));
+  font-size: 0.83rem;
+}
+
+.pest-auto-checks label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.pest-mini-days {
+  width: 56px !important;
+  padding: 3px 6px !important;
+  text-align: center;
+}
+
+.trace-phi-badge {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.trace-phi-badge.safe {
+  background: rgba(47, 125, 72, 0.12);
+  border: 1px solid rgba(47, 125, 72, 0.35);
+  color: #1f5c34;
+}
+
+.trace-phi-badge.caution {
+  background: rgba(217, 119, 6, 0.14);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  color: #9a4a05;
+}
+
+@media (max-width: 640px) {
+  .pest-severity-picker {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -15,7 +15,7 @@ namespace WebApplication1.Models
     public static class CareScheduleTaskTypes
     {
         public static readonly IReadOnlyCollection<string> All =
-        ["Tưới", "Bón phân", "Phun thuốc", "Làm cỏ", "Tỉa cành"];
+        ["Tưới", "Tưới nước", "Bón phân", "Phun thuốc", "Làm cỏ", "Tỉa cành", "Kiểm tra sâu bệnh"];
 
         public static bool IsValid(string? taskType) =>
             !string.IsNullOrWhiteSpace(taskType) &&
