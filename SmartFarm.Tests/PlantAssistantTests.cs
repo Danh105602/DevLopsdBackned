@@ -110,4 +110,33 @@ public sealed class PlantAssistantTests
         Assert.Contains(calledUrls, u => u.Contains("generativelanguage.googleapis.com"));
         Assert.Contains(calledUrls, u => u.Contains("api.groq.com"));
     }
+
+    [Fact]
+    public async Task VertexExpressKey_RoutesToAiPlatformEndpointWithHeader()
+    {
+        string? seenUrl = null;
+        string? seenHeader = null;
+        var http = new HttpClient(new StubHttpHandler(req =>
+        {
+            seenUrl = req.RequestUri!.ToString();
+            seenHeader = req.Headers.TryGetValues("x-goog-api-key", out var vals) ? vals.FirstOrDefault() : null;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"candidates":[{"content":{"parts":[{"text":"Đốm hình thoi là dấu hiệu đặc trưng của bệnh đạo ôn lá."}]}}]}""")
+            };
+        }));
+
+        var service = new PlantAssistantService(
+            http,
+            Options.Create(new PlantAssistantOptions { GeminiApiKey = "AQ.test-vertex-express-key" }),
+            CreateKnowledge(),
+            NullLogger<PlantAssistantService>.Instance);
+
+        var reply = await service.ReplyAsync("Lá lúa đốm hình thoi", [], "Lúa", null, null, CancellationToken.None);
+
+        Assert.False(reply.UsedBuiltInFallback);
+        Assert.Contains("aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent", seenUrl);
+        Assert.Equal("AQ.test-vertex-express-key", seenHeader);
+        Assert.Contains("đạo ôn", reply.Text, StringComparison.OrdinalIgnoreCase);
+    }
 }

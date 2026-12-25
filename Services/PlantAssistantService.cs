@@ -268,9 +268,9 @@ public sealed class PlantAssistantService : IPlantAssistantService
         {
             userParts.Add(new
             {
-                inline_data = new
+                inlineData = new
                 {
-                    mime_type = mimeType,
+                    mimeType,
                     data = base64Data
                 }
             });
@@ -280,7 +280,7 @@ public sealed class PlantAssistantService : IPlantAssistantService
 
         var payload = new
         {
-            system_instruction = new { parts = new object[] { new { text = systemPrompt } } },
+            systemInstruction = new { parts = new object[] { new { text = systemPrompt } } },
             contents,
             generationConfig = new
             {
@@ -289,11 +289,17 @@ public sealed class PlantAssistantService : IPlantAssistantService
             }
         };
 
-        var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
+        var trimmedKey = apiKey.Trim();
+        var isVertexExpressKey = trimmedKey.StartsWith("AQ.", StringComparison.Ordinal);
+        var url = isVertexExpressKey
+            ? $"https://aiplatform.googleapis.com/v1/publishers/google/models/{Uri.EscapeDataString(model)}:generateContent"
+            : $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
         };
+        request.Headers.TryAddWithoutValidation("x-goog-api-key", trimmedKey);
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
