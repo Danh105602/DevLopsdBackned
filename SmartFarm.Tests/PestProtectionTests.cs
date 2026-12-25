@@ -97,5 +97,9 @@ public sealed class PestProtectionTests
         var rice = service.GetIpmLibrary("Lúa", null);
         Assert.Contains(rice, x => x.Name.Contains("Đạo ôn", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(rice, x => x.Name.Contains("Rầy nâu", StringComparison.OrdinalIgnoreCase));
+
+        var noAccents = service.GetIpmLibrary("dao on", null);
+        Assert.Single(noAccents);
+        Assert.Contains("Đạo ôn", noAccents[0].Name);
     }
 }

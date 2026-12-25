@@ -1309,3 +1309,62 @@ html[data-theme="dark"] .qr-chip-btn { border-color: #3c5841; background: #283b2
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.ipm-crop-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ipm-crop-chips button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ipm-crop-chips button.active {
+  background: #2f7d48;
+  border-color: #2f7d48;
+  color: #ffffff;
+}
+
+.ipm-step-checklist {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ipm-step-checklist li label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.ipm-step-checklist li input[type='checkbox'] {
+  margin-top: 3px;
+  accent-color: #2f7d48;
+  flex-shrink: 0;
+}
+
+.ipm-step-checklist li.done span {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.ipm-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

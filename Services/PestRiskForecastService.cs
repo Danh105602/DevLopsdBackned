@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using WebApplication1.Data;
 using WebApplication1.DTOs.Weather;
@@ -368,14 +370,27 @@ public sealed class PestRiskForecastService : IPestRiskForecastService
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim();
+            var term = FoldVietnamese(search);
             items = items.Where(x =>
-                x.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Symptoms.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                x.Crops.Any(c => c.Contains(term, StringComparison.OrdinalIgnoreCase)));
+                FoldVietnamese(x.Name).Contains(term, StringComparison.Ordinal) ||
+                FoldVietnamese(x.Symptoms).Contains(term, StringComparison.Ordinal) ||
+                FoldVietnamese(x.FavorableWeather).Contains(term, StringComparison.Ordinal) ||
+                x.Crops.Any(c => FoldVietnamese(c).Contains(term, StringComparison.Ordinal)));
         }
 
         return items.ToList();
+    }
+
+    private static string FoldVietnamese(string input)
+    {
+        var decomposed = input.Trim().ToLowerInvariant().Replace('đ', 'd').Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(ch);
+        }
+        return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
     private static readonly PestIpmCatalogItemDto[] IpmHandbook =

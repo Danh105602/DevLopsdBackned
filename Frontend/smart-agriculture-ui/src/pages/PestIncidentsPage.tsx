@@ -43,6 +43,7 @@ import {
 import { api, errorMessage } from '../lib/api'
 import { useAuth } from '../context/AuthContext'
 import { Button, Empty, FieldLabel, Loading, Modal, PageHeading } from '../components/Primitives'
+import { FALLBACK_IPM_HANDBOOK, foldVietnamese, normalizeCatalogItem, type CatalogItem } from '../data/ipmHandbook'
 import type { Crop, Farm, Field, Planting } from '../types'
 
 type Treatment = {
@@ -152,18 +153,7 @@ type RiskForecastItem = {
   dataSources: string[]
 }
 
-type CatalogItem = {
-  name: string
-  category: string
-  incidentType: string
-  crops: string[]
-  favorableWeather: string
-  symptoms: string
-  economicThreshold: string
-  prevention: string
-  ipmSteps: string[]
-  typicalPhiDays: number
-}
+const QUICK_CROP_FILTERS = ['Lúa', 'Cà chua', 'Ớt', 'Dưa', 'Rau cải', 'Cây ăn quả']
 
 type FormValues = {
   farmId: string
@@ -242,12 +232,15 @@ export function PestIncidentsPage() {
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [riskItems, setRiskItems] = useState<RiskForecastItem[]>([])
   const [riskLoading, setRiskLoading] = useState(true)
+  const [riskError, setRiskError] = useState('')
   const [farms, setFarms] = useState<Farm[]>([])
   const [fields, setFields] = useState<Field[]>([])
   const [crops, setCrops] = useState<Crop[]>([])
   const [plantings, setPlantings] = useState<Planting[]>([])
   const [stats, setStats] = useState<Stats>(emptyStats)
-  const [catalog, setCatalog] = useState<CatalogItem[]>([])
+  const [catalog, setCatalog] = useState<CatalogItem[]>(FALLBACK_IPM_HANDBOOK)
+  const [libraryCrop, setLibraryCrop] = useState('')
+  const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
@@ -312,12 +305,19 @@ export function PestIncidentsPage() {
     }
   }, [query])
 
-  const loadRiskForecast = useCallback(async () => {
+  const loadRiskForecast = useCallback(async (retry = true) => {
     setRiskLoading(true)
+    setRiskError('')
     try {
       const { data } = await api.get<RiskForecastItem[]>('/pestIncident/risk-forecast')
-      setRiskItems(data)
-    } catch {
+      setRiskItems(Array.isArray(data) ? data : [])
+    } catch (e: any) {
+      const status = e?.response?.status
+      if (retry && (!status || status >= 500)) {
+        window.setTimeout(() => void loadRiskForecast(false), 2500)
+        return
+      }
+      setRiskError(errorMessage(e))
       setRiskItems([])
     } finally {
       setRiskLoading(false)
@@ -348,12 +348,35 @@ export function PestIncidentsPage() {
   }, [])
 
   useEffect(() => {
-    if (tab !== 'library') return
     api
-      .get<CatalogItem[]>('/pestIncident/library', { params: { search: librarySearch || undefined, category: libraryCategory || undefined } })
-      .then(({ data }) => setCatalog(data))
-      .catch(e => setError(errorMessage(e)))
-  }, [tab, librarySearch, libraryCategory])
+      .get<Partial<CatalogItem>[]>('/pestIncident/library')
+      .then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0 && data.some(x => Array.isArray(x.ipmSteps) && x.ipmSteps.length > 0)) {
+          setCatalog(data.map(normalizeCatalogItem))
+        }
+      })
+      .catch(() => {
+        // Keep instant offline/fallback IPM handbook when server is cold-starting or offline
+      })
+  }, [])
+
+  const filteredCatalog = useMemo(() => {
+    const term = foldVietnamese(librarySearch)
+    const cropTerm = foldVietnamese(libraryCrop)
+    return catalog.filter(item => {
+      if (libraryCategory && item.category !== libraryCategory) return false
+      if (cropTerm && !item.crops.some(c => foldVietnamese(c).includes(cropTerm)) && !item.crops.some(c => foldVietnamese(c).includes('tat ca'))) {
+        return false
+      }
+      if (!term) return true
+      return (
+        foldVietnamese(item.name).includes(term) ||
+        foldVietnamese(item.symptoms).includes(term) ||
+        foldVietnamese(item.favorableWeather).includes(term) ||
+        item.crops.some(c => foldVietnamese(c).includes(term))
+      )
+    })
+  }, [catalog, librarySearch, libraryCategory, libraryCrop])
 
   useEffect(() => {
     if (!toast) return
@@ -669,6 +692,16 @@ export function PestIncidentsPage() {
             <section className="panel">
               <Loading />
             </section>
+          ) : riskError ? (
+            <section className="panel">
+              <div className="notice notice-error">
+                <CircleAlert size={16} />
+                <span>Không tải được dự báo rủi ro ({riskError}).</span>
+                <Button variant="secondary" onClick={() => void loadRiskForecast(false)}>
+                  Thử tải lại
+                </Button>
+              </div>
+            </section>
           ) : riskItems.length === 0 ? (
             <section className="panel">
               <Empty
@@ -947,7 +980,11 @@ export function PestIncidentsPage() {
           <div className="pest-library-tools">
             <label className="pest-search">
               <Search size={15} />
-              <input value={librarySearch} onChange={e => setLibrarySearch(e.target.value)} placeholder="Tìm tên bệnh, triệu chứng hoặc cây trồng (Lúa, Ớt, Cà chua...)..." />
+              <input
+                value={librarySearch}
+                onChange={e => setLibrarySearch(e.target.value)}
+                placeholder="Tìm có dấu hoặc không dấu (VD: dao on, ray nau, bo tri, ca chua...)"
+              />
             </label>
             <select value={libraryCategory} onChange={e => setLibraryCategory(e.target.value)}>
               <option value="">Tất cả nhóm dịch hại</option>
@@ -958,11 +995,26 @@ export function PestIncidentsPage() {
               <option value="Nutrition">Dinh dưỡng / Stress</option>
             </select>
           </div>
+          <div className="ipm-crop-chips">
+            <button type="button" className={libraryCrop === '' ? 'active' : ''} onClick={() => setLibraryCrop('')}>
+              Tất cả cây ({catalog.length})
+            </button>
+            {QUICK_CROP_FILTERS.map(crop => (
+              <button
+                type="button"
+                key={crop}
+                className={libraryCrop === crop ? 'active' : ''}
+                onClick={() => setLibraryCrop(current => (current === crop ? '' : crop))}
+              >
+                {crop}
+              </button>
+            ))}
+          </div>
           <p className="pest-library-caution">
-            Phác đồ IPM ưu tiên: <b>Canh tác → Cơ học → Sinh học → Hóa học an toàn</b>. Luôn tuân thủ thời gian cách ly (PHI) ghi trên nhãn sản phẩm.
+            Phác đồ IPM ưu tiên: <b>Canh tác → Cơ học → Sinh học → Hóa học an toàn</b>. Có thể tick đánh dấu từng bước khi thực hành ngoài ruộng (dùng được cả khi mạng yếu).
           </p>
           <div className="pest-library-grid ipm-grid">
-            {catalog.map(item => (
+            {filteredCatalog.map(item => (
               <article key={item.name} className="pest-library-card ipm-card">
                 <div className="ipm-card-head">
                   <span>{typeNames[item.category] ?? item.category}</span>
@@ -970,27 +1022,44 @@ export function PestIncidentsPage() {
                 </div>
                 <h3>{item.name}</h3>
                 <p>
-                  <b>Cây thường gặp:</b> {item.crops.join(', ')}
+                  <b>Cây thường gặp:</b> {(item.crops ?? []).join(', ') || 'Nhiều loại cây'}
                 </p>
-                <p>
-                  <b>Thời tiết dễ bùng phát:</b> {item.favorableWeather}
-                </p>
+                {item.favorableWeather && (
+                  <p>
+                    <b>Thời tiết dễ bùng phát:</b> {item.favorableWeather}
+                  </p>
+                )}
                 <p>
                   <b>Dấu hiệu nhận biết:</b> {item.symptoms}
                 </p>
-                <p>
-                  <b>Khi nào cần xử lý:</b> {item.economicThreshold}
-                </p>
+                {item.economicThreshold && (
+                  <p>
+                    <b>Khi nào cần xử lý:</b> {item.economicThreshold}
+                  </p>
+                )}
                 <div className="ipm-steps">
-                  <b>Hướng dẫn thực hành IPM từng bước:</b>
-                  <ol>
-                    {item.ipmSteps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ol>
+                  <b>Checklist thực hành IPM từng bước:</b>
+                  <ul className="ipm-step-checklist">
+                    {(item.ipmSteps ?? []).map((step, i) => {
+                      const stepKey = `${item.name}::${i}`
+                      const done = Boolean(checkedSteps[stepKey])
+                      return (
+                        <li key={stepKey} className={done ? 'done' : ''}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={done}
+                              onChange={() => setCheckedSteps(prev => ({ ...prev, [stepKey]: !prev[stepKey] }))}
+                            />
+                            <span>{step}</span>
+                          </label>
+                        </li>
+                      )
+                    })}
+                  </ul>
                 </div>
-                {canCreate && (
-                  <div className="ipm-card-footer">
+                <div className="ipm-card-footer">
+                  {canCreate && (
                     <Button
                       variant="secondary"
                       onClick={() =>
@@ -1004,12 +1073,21 @@ export function PestIncidentsPage() {
                       <Plus size={14} />
                       Ghi nhận sự cố này ngay
                     </Button>
-                  </div>
-                )}
+                  )}
+                  <Link to="/assistant" className="button button-quiet">
+                    <Bot size={14} />
+                    Hỏi AI
+                  </Link>
+                </div>
               </article>
             ))}
           </div>
-          {catalog.length === 0 && <Empty title="Không tìm thấy mục phù hợp" />}
+          {filteredCatalog.length === 0 && (
+            <Empty
+              title="Không tìm thấy phác đồ phù hợp"
+              detail="Thử xóa bộ lọc cây trồng hoặc gõ tên không dấu như 'dao on', 'ray nau', 'bo tri'."
+            />
+          )}
         </section>
       )}
 
