@@ -113,18 +113,34 @@ try
         }
     });
 
-    var openAiApiKey = builder.Configuration[$"{PlantAssistantOptions.SectionName}:ApiKey"];
-    if (string.IsNullOrWhiteSpace(openAiApiKey))
-        openAiApiKey = builder.Configuration["OPENAI_API_KEY"];
     builder.Services.Configure<PlantAssistantOptions>(options =>
     {
         builder.Configuration.GetSection(PlantAssistantOptions.SectionName).Bind(options);
         if (string.IsNullOrWhiteSpace(options.ApiKey))
-            options.ApiKey = openAiApiKey;
+            options.ApiKey = builder.Configuration["OPENAI_API_KEY"];
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["OPENAI_MODEL"]))
+            options.Model = builder.Configuration["OPENAI_MODEL"]!;
+
+        if (string.IsNullOrWhiteSpace(options.GeminiApiKey))
+            options.GeminiApiKey = builder.Configuration["Gemini:ApiKey"] ?? builder.Configuration["GEMINI_API_KEY"];
+        var geminiModel = builder.Configuration["Gemini:Model"] ?? builder.Configuration["GEMINI_MODEL"];
+        if (!string.IsNullOrWhiteSpace(geminiModel))
+            options.GeminiModel = geminiModel;
+
+        if (string.IsNullOrWhiteSpace(options.GroqApiKey))
+            options.GroqApiKey = builder.Configuration["Groq:ApiKey"] ?? builder.Configuration["GROQ_API_KEY"];
+        var groqModel = builder.Configuration["Groq:Model"] ?? builder.Configuration["GROQ_MODEL"];
+        if (!string.IsNullOrWhiteSpace(groqModel))
+            options.GroqModel = groqModel;
+
+        if (string.IsNullOrWhiteSpace(options.OpenRouterApiKey))
+            options.OpenRouterApiKey = builder.Configuration["OpenRouter:ApiKey"] ?? builder.Configuration["OPENROUTER_API_KEY"];
+        var openRouterModel = builder.Configuration["OpenRouter:Model"] ?? builder.Configuration["OPENROUTER_MODEL"];
+        if (!string.IsNullOrWhiteSpace(openRouterModel))
+            options.OpenRouterModel = openRouterModel;
     });
     builder.Services.AddHttpClient<IPlantAssistantService, PlantAssistantService>(client =>
     {
-        client.BaseAddress = new Uri("https://api.openai.com/v1/");
         client.Timeout = TimeSpan.FromSeconds(45);
     });
     builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>

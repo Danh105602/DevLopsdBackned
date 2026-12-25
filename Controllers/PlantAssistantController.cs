@@ -35,7 +35,12 @@ public sealed class PlantAssistantController : ControllerBase
     public IActionResult Status() => Ok(new
     {
         configured = _assistant.IsConfigured,
-        configurationHint = _assistant.IsConfigured ? null : "Cấu hình OpenAI:ApiKey bằng User Secrets hoặc biến môi trường OPENAI_API_KEY rồi khởi động lại backend."
+        hasExternalAi = _assistant.HasExternalAi,
+        activeProvider = _assistant.ActiveProvider,
+        configuredProviders = _assistant.ConfiguredProviders,
+        configurationHint = _assistant.HasExternalAi
+            ? null
+            : "Đang chạy chế độ Trợ lý IPM nội bộ (miễn phí, luôn sẵn sàng). Để bật AI phân tích ảnh lá bệnh miễn phí, thêm biến môi trường GEMINI_API_KEY (lấy tại aistudio.google.com/apikey) hoặc GROQ_API_KEY trên Render."
     });
 
     [HttpGet("plantings")]
@@ -217,7 +222,7 @@ public sealed class PlantAssistantController : ControllerBase
         try
         {
             var reply = await _assistant.ReplyAsync(request.Message.Trim(), history, cropName, farmContext, imageDataUrl, cancellationToken);
-            return Ok(new PlantAssistantChatResponseDto(reply, cropName));
+            return Ok(new PlantAssistantChatResponseDto(reply.Text, cropName, reply.Provider));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

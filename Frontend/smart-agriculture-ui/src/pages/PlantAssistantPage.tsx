@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../lib/api'
 import type { Crop, Planting } from '../types'
 
-type ChatMessage = { id: number; role: 'assistant' | 'user'; text: string; imageUrl?: string }
-const welcome = 'Xin chào! Tôi có thể giúp bạn ghi nhận triệu chứng, tìm hiểu kiến thức cây trồng và phân tích ảnh ở mức tham khảo. Bạn đang gặp vấn đề gì?'
+type ChatMessage = { id: number; role: 'assistant' | 'user'; text: string; imageUrl?: string; provider?: string }
+const welcome = 'Xin chào! Tôi có thể giúp bạn nhận diện triệu chứng sâu bệnh, tra cứu phác đồ IPM 4 bước và đối chiếu cảm biến/thời tiết của vụ mùa. Bạn đang gặp dấu hiệu gì ngoài đồng?'
 
 export function PlantAssistantPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: 1, role: 'assistant', text: welcome }])
@@ -15,7 +15,9 @@ export function PlantAssistantPage() {
   const [crops, setCrops] = useState<Crop[]>([])
   const [plantings, setPlantings] = useState<Planting[]>([])
   const [plantingId, setPlantingId] = useState('')
-  const [aiConfigured, setAiConfigured] = useState(false)
+  const [aiConfigured, setAiConfigured] = useState(true)
+  const [hasExternalAi, setHasExternalAi] = useState(false)
+  const [activeProvider, setActiveProvider] = useState('SmartFarm IPM (Nội bộ)')
   const [configurationHint, setConfigurationHint] = useState('')
   const [loading, setLoading] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -28,9 +30,17 @@ export function PlantAssistantPage() {
       if (results[0].status === 'fulfilled') setCrops(rows<Crop>(results[0].value.data))
       if (results[1].status === 'fulfilled') setPlantings(rows<Planting>(results[1].value.data))
     })
-    api.get<{ configured: boolean; configurationHint?: string }>('/plant-assistant/status')
-      .then(({ data }) => { setAiConfigured(data.configured); setConfigurationHint(data.configurationHint ?? '') })
-      .catch(() => setAiConfigured(false))
+    api.get<{ configured: boolean; hasExternalAi?: boolean; activeProvider?: string; configurationHint?: string }>('/plant-assistant/status')
+      .then(({ data }) => {
+        setAiConfigured(data.configured)
+        setHasExternalAi(Boolean(data.hasExternalAi))
+        setActiveProvider(data.activeProvider || (data.configured ? 'SmartFarm AI' : 'SmartFarm IPM (Nội bộ)'))
+        setConfigurationHint(data.configurationHint ?? '')
+      })
+      .catch(() => {
+        setAiConfigured(true)
+        setHasExternalAi(false)
+      })
   }, [])
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages, loading])
   useEffect(() => () => { imageUrls.current.forEach(url => URL.revokeObjectURL(url)) }, [])
@@ -77,10 +87,10 @@ export function PlantAssistantPage() {
       if (plantingId) form.append('plantingId', plantingId)
       form.append('historyJson', JSON.stringify(history))
       if (attachedFile) form.append('image', attachedFile)
-      const { data } = await api.post<{ reply: string }>('/plant-assistant/chat', form, {
+      const { data } = await api.post<{ reply: string; provider?: string }>('/plant-assistant/chat', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
-      setMessages(current => [...current, { id: Date.now() + 1, role: 'assistant', text: data.reply }])
+      setMessages(current => [...current, { id: Date.now() + 1, role: 'assistant', text: data.reply, provider: data.provider }])
     } catch (error) {
       setMessages(current => [...current, { id: Date.now() + 1, role: 'assistant', text: errorMessage(error) }])
     } finally {
@@ -99,12 +109,12 @@ export function PlantAssistantPage() {
   ]
 
   return <div className="assistant-page">
-    <div className="assistant-heading"><div><span className="eyebrow">SMARTFARM · HỖ TRỢ CANH TÁC</span><h1>Trợ lý cây trồng</h1><p>Tra cứu kiến thức, ghi nhận dấu hiệu và theo dõi vụ mùa.</p></div><span className="assistant-demo-badge"><Sparkles size={14} />{aiConfigured ? 'AI đã kết nối' : 'AI chưa cấu hình'}</span></div>
-    {!aiConfigured && <div className="notice notice-error">{configurationHint || 'Trợ lý AI chưa được cấu hình trên backend.'}</div>}
+    <div className="assistant-heading"><div><span className="eyebrow">SMARTFARM · HỖ TRỢ CANH TÁC</span><h1>Trợ lý cây trồng</h1><p>Hỗ trợ đa AI miễn phí (Google Gemini, Groq, OpenRouter) kèm Trợ lý IPM nội bộ luôn sẵn sàng.</p></div><span className="assistant-demo-badge"><Sparkles size={14} />{activeProvider}</span></div>
+    {!hasExternalAi && configurationHint && <div className="notice">{configurationHint}</div>}
     <div className="assistant-layout">
       <section className="assistant-chat panel">
-        <header className="assistant-chat-head"><span className="assistant-bot-icon"><Sprout size={18} /></span><div><strong>SmartFarm AI</strong><small>Trợ lý nông nghiệp · Phân tích tham khảo</small></div><span className="assistant-status"><i />{aiConfigured ? 'Sẵn sàng' : 'Chưa cấu hình'}</span></header>
-        <div className="assistant-messages" ref={listRef} aria-live="polite">{messages.map(message => <div className={`assistant-message ${message.role}`} key={message.id}>{message.role === 'assistant' && <span className="assistant-message-icon"><Sprout size={14} /></span>}<div className="assistant-bubble">{message.imageUrl && <img className="assistant-photo" src={message.imageUrl} alt="Ảnh cây người dùng đã gửi" />}{message.text && <p>{message.text}</p>}<small>{message.role === 'assistant' ? 'SmartFarm AI' : 'Bạn'}</small></div></div>)}{loading && <div className="assistant-message assistant"><span className="assistant-message-icon"><Sprout size={14} /></span><div className="assistant-bubble assistant-typing"><LoaderCircle size={14} />Đang phân tích…</div></div>}</div>
+        <header className="assistant-chat-head"><span className="assistant-bot-icon"><Sprout size={18} /></span><div><strong>SmartFarm AI</strong><small>{hasExternalAi ? `Đang kết nối ${activeProvider} · Hỗ trợ đọc ảnh lá` : 'Chế độ Sổ tay IPM nội bộ · Miễn phí không giới hạn'}</small></div><span className="assistant-status"><i />{aiConfigured ? 'Sẵn sàng' : 'Chưa cấu hình'}</span></header>
+        <div className="assistant-messages" ref={listRef} aria-live="polite">{messages.map(message => <div className={`assistant-message ${message.role}`} key={message.id}>{message.role === 'assistant' && <span className="assistant-message-icon"><Sprout size={14} /></span>}<div className="assistant-bubble">{message.imageUrl && <img className="assistant-photo" src={message.imageUrl} alt="Ảnh cây người dùng đã gửi" />}{message.text && <p style={{ whiteSpace: 'pre-line' }}>{message.text}</p>}<small>{message.role === 'assistant' ? (message.provider ? `SmartFarm · ${message.provider}` : 'SmartFarm AI') : 'Bạn'}</small></div></div>)}{loading && <div className="assistant-message assistant"><span className="assistant-message-icon"><Sprout size={14} /></span><div className="assistant-bubble assistant-typing"><LoaderCircle size={14} />Đang phân tích…</div></div>}</div>
         <div className="assistant-disclaimer"><AlertTriangle size={15} /><span>Ảnh, câu hỏi và dữ liệu của vụ mùa đã chọn (lịch sử sâu bệnh, thời tiết, cảm biến) được gửi tới dịch vụ AI để phân tích, không lưu trong database. Kết quả chỉ tham khảo, không thay thế chẩn đoán chuyên môn; không tự dùng thuốc theo câu trả lời.</span></div>
         <div className="assistant-suggestions"><span>Gợi ý</span>{suggestions.map(item => <button key={item} onClick={() => void send(undefined, item)} disabled={loading}>{item}</button>)}</div>
         {imageUrl && <div className="assistant-image-preview"><img src={imageUrl} alt="Ảnh cây đã chọn" /><span>{image?.name}</span><button aria-label="Bỏ ảnh" onClick={() => { setImage(null); setImageUrl('') }}><X size={14} /></button></div>}
