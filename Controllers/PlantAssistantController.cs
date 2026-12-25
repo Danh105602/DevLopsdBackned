@@ -256,13 +256,13 @@ public sealed class PlantAssistantController : ControllerBase
             using var document = JsonDocument.Parse(historyJson);
             if (document.RootElement.ValueKind != JsonValueKind.Array) return [];
             var turns = new List<PlantAssistantTurn>();
-            foreach (var item in document.RootElement.EnumerateArray().TakeLast(10))
+            foreach (var item in document.RootElement.EnumerateArray().TakeLast(16))
             {
                 if (!item.TryGetProperty("role", out var roleElement) || !item.TryGetProperty("text", out var textElement)) continue;
                 var role = roleElement.GetString();
                 var text = textElement.GetString()?.Trim();
                 if (role is not ("user" or "assistant") || string.IsNullOrWhiteSpace(text)) continue;
-                turns.Add(new PlantAssistantTurn(role, text[..Math.Min(text.Length, 1500)]));
+                turns.Add(new PlantAssistantTurn(role, text[..Math.Min(text.Length, 2500)]));
             }
             return turns;
         }

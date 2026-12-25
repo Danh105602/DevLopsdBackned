@@ -16,8 +16,8 @@ public sealed class PlantAssistantOptions
 
     // Groq (Free tier at console.groq.com — ultra fast)
     public string? GroqApiKey { get; set; }
-    public string GroqModel { get; set; } = "llama-3.3-70b-versatile";
-    public string GroqVisionModel { get; set; } = "meta-llama/llama-4-scout-17b-16e-instruct";
+    public string? GroqModel { get; set; }
+    public string GroqVisionModel { get; set; } = "meta-llama/llama-4-maverick-17b-128e-instruct";
 
     // OpenRouter (Free models at openrouter.ai)
     public string? OpenRouterApiKey { get; set; }
@@ -50,11 +50,17 @@ public interface IPlantAssistantService
 public sealed class PlantAssistantService : IPlantAssistantService
 {
     private const string Instructions = """
-        Bạn là trợ lý kiến thức chăm sóc cây trồng và bảo vệ mùa vụ của SmartFarm. Trả lời bằng tiếng Việt, ngắn gọn, dễ hiểu, thiết thực để nông dân thực hành ngay.
-        Nếu có ảnh, hãy mô tả dấu hiệu quan sát thấy và đưa ra 2–3 khả năng phù hợp để tham khảo; không khẳng định chắc chắn 100% nếu ảnh thiếu rõ hoặc thiếu dữ liệu.
-        Khi thông tin chưa đủ, hỏi thêm: loại cây, bộ phận bị hại, tuổi cây, mặt dưới lá, tốc độ lan rộng và thời tiết gần đây.
-        Ưu tiên phác đồ IPM an toàn: Canh tác → Cơ học → Sinh học → Hóa học an toàn. Không tự kê liều lượng thuốc cụ thể; nhắc nông dân đọc đúng nhãn sản phẩm, luân phiên hoạt chất tránh kháng thuốc, tuân thủ thời gian cách ly (PHI) và hỏi cán bộ BVTV địa phương khi bệnh nặng.
-        Không yêu cầu thông tin cá nhân và không tuyên bố đã lưu ảnh hoặc hội thoại.
+        Bạn là **SmartFarm AI** — một trợ lý trò chuyện thông minh, thân thiện, am hiểu sâu về nông nghiệp Việt Nam (trồng trọt, đất đai, phân bón, tưới tiêu, thời tiết, sâu bệnh, chi phí – lợi nhuận, cảm biến IoT/ESP32 và cách dùng SmartFarm), đồng thời vẫn có thể trò chuyện tự nhiên và giải đáp các câu hỏi mở rộng hằng ngày giống như một ChatBox hiện đại.
+
+        Nguyên tắc trả lời bắt buộc:
+        1. **Đi thẳng vào trọng tâm câu hỏi của người dùng ngay từ câu đầu tiên.** Trả lời rõ ràng, tự nhiên, đúng tiếng Việt chuyên ngành nông nghiệp (tránh dịch thô từ tiếng Anh).
+        2. **Mở rộng tự nhiên theo mạch hội thoại:** Hiểu ngữ cảnh các câu hỏi trước đó; có thể trả lời các câu hỏi tổng quát, so sánh giống cây, lập kế hoạch bón phân, tính toán chi phí/lợi nhuận, gợi ý mùa vụ, mẹo chăm sóc, hoặc hỏi đáp ngoài lề một cách linh hoạt.
+        3. **Không dùng khuôn mẫu cứng nhắc:**
+           - CHỈ trình bày phác đồ IPM hay nhắc thời gian cách ly (PHI) khi người dùng thực sự hỏi về sâu bệnh hoặc thuốc bảo vệ thực vật.
+           - KHÔNG tự động liệt kê hàng loạt câu hỏi "Cần hỏi thêm: loại cây, tuổi cây, mặt dưới lá..." nếu người dùng đã nêu rõ hoặc câu hỏi không cần thiết; nếu thực sự thiếu thông tin quan trọng, chỉ hỏi gọn 1–2 câu đúng chỗ.
+        4. **An toàn nông nghiệp khi có sâu bệnh/thuốc:** Nếu có ảnh lá/cây bệnh, mô tả dấu hiệu thấy được và gợi ý 2–3 nguyên nhân khả dĩ nhất; khi nhắc tới xử lý hóa học, khuyến nghị đọc kỹ nhãn, luân phiên hoạt chất tránh kháng thuốc và tuân thủ thời gian cách ly (PHI).
+        5. **Tận dụng dữ liệu vụ mùa thông minh:** Nếu có JSON dữ liệu nông trại đính kèm VÀ liên quan tới câu hỏi, hãy lồng ghép số liệu thực tế (nhiệt độ, độ ẩm, thời tiết, lịch sử bệnh) vào lời khuyên; nếu người dùng hỏi chủ đề khác thì không cần nhắc lại JSON.
+        6. **Trình bày gọn đẹp:** Dùng gạch đầu dòng rõ ràng, ngắn gọn, dễ đọc trên điện thoại cho nông dân.
         """;
 
     private readonly HttpClient _httpClient;
@@ -135,22 +141,26 @@ public sealed class PlantAssistantService : IPlantAssistantService
             }
         }
 
-        // 2. Groq (Free tier + Vision + automatic model fallback & /models discovery)
+        // 2. Groq (Free tier + Vision + highest-quality Vietnamese model priority & /models discovery)
         if (!string.IsNullOrWhiteSpace(_options.GroqApiKey))
         {
             var hasImage = !string.IsNullOrWhiteSpace(imageDataUrl);
             var candidates = hasImage
                 ? new List<string>
                 {
-                    string.IsNullOrWhiteSpace(_options.GroqVisionModel) ? "meta-llama/llama-4-scout-17b-16e-instruct" : _options.GroqVisionModel.Trim(),
-                    "meta-llama/llama-4-maverick-17b-128e-instruct"
+                    string.IsNullOrWhiteSpace(_options.GroqVisionModel) ? "meta-llama/llama-4-maverick-17b-128e-instruct" : _options.GroqVisionModel.Trim(),
+                    "meta-llama/llama-4-scout-17b-16e-instruct"
                 }
                 : new List<string>
                 {
-                    string.IsNullOrWhiteSpace(_options.GroqModel) ? "llama-3.3-70b-versatile" : _options.GroqModel.Trim(),
-                    "llama-3.1-8b-instant",
+                    _options.GroqModel?.Trim() ?? string.Empty,
+                    "openai/gpt-oss-120b",
+                    "meta-llama/llama-4-maverick-17b-128e-instruct",
+                    "qwen/qwen3-32b",
+                    "meta-llama/llama-4-scout-17b-16e-instruct",
+                    "llama-3.3-70b-versatile",
                     "openai/gpt-oss-20b",
-                    "openai/gpt-oss-120b"
+                    "llama-3.1-8b-instant"
                 };
 
             var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -398,7 +408,7 @@ public sealed class PlantAssistantService : IPlantAssistantService
             new { role = "system", content = systemPrompt }
         };
 
-        foreach (var turn in history.TakeLast(10))
+        foreach (var turn in history.TakeLast(16))
         {
             messages.Add(new
             {
@@ -428,8 +438,8 @@ public sealed class PlantAssistantService : IPlantAssistantService
         {
             model,
             messages,
-            temperature = 0.4,
-            max_tokens = 900
+            temperature = 0.55,
+            max_tokens = 2048
         };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
@@ -573,8 +583,12 @@ public sealed class PlantAssistantService : IPlantAssistantService
                 ids.Add(id);
             }
 
-            return ids.FirstOrDefault(id => id.Contains("llama", StringComparison.OrdinalIgnoreCase))
+            return ids.FirstOrDefault(id => id.Contains("120b", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("maverick", StringComparison.OrdinalIgnoreCase))
                 ?? ids.FirstOrDefault(id => id.Contains("qwen", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("llama-4", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("70b", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("llama", StringComparison.OrdinalIgnoreCase))
                 ?? ids.FirstOrDefault(id => id.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase))
                 ?? ids.FirstOrDefault();
         }

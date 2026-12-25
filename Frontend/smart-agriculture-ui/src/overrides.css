@@ -1368,3 +1368,99 @@ html[data-theme="dark"] .qr-chip-btn { border-color: #3c5841; background: #283b2
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* ==========================================
+   Plant Assistant ChatBox Markdown & Controls
+   ========================================== */
+.assistant-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.assistant-reset-btn:hover {
+  color: var(--ink);
+  border-color: var(--accent, #2f7d48);
+}
+
+.chat-md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.55;
+}
+
+.chat-md-p {
+  margin: 0 !important;
+}
+
+.chat-md-heading {
+  font-weight: 700;
+  font-size: 0.96rem;
+  margin-top: 4px;
+  color: inherit;
+}
+
+.chat-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-md-hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+
+.chat-md-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 0.85em;
+}
+
+[data-theme='dark'] .chat-md-code {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.chat-md-table-wrap {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.chat-md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.chat-md-table th,
+.chat-md-table td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.chat-md-table th {
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.04);
+}
