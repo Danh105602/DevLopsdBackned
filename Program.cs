@@ -142,6 +142,7 @@ try
     builder.Services.AddHttpClient<IPlantAssistantService, PlantAssistantService>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(45);
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartFarm/1.0 (+https://smartfarm-app-jchc.onrender.com)");
     });
     builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
     {

@@ -105,7 +105,7 @@ public sealed class PlantAssistantTests
         var reply = await service.ReplyAsync("Ớt bị xoăn lá non", [], "Ớt", null, null, CancellationToken.None);
 
         Assert.False(reply.UsedBuiltInFallback);
-        Assert.Equal("Groq AI", reply.Provider);
+        Assert.StartsWith("Groq AI", reply.Provider);
         Assert.Contains("bọ trĩ", reply.Text);
         Assert.Contains(calledUrls, u => u.Contains("generativelanguage.googleapis.com"));
         Assert.Contains(calledUrls, u => u.Contains("api.groq.com"));

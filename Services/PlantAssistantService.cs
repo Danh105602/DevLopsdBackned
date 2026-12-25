@@ -135,32 +135,86 @@ public sealed class PlantAssistantService : IPlantAssistantService
             }
         }
 
-        // 2. Groq (Free tier + Vision via Llama 4 Scout)
+        // 2. Groq (Free tier + Vision + automatic model fallback & /models discovery)
         if (!string.IsNullOrWhiteSpace(_options.GroqApiKey))
         {
-            var groqModel = !string.IsNullOrWhiteSpace(imageDataUrl)
-                ? (string.IsNullOrWhiteSpace(_options.GroqVisionModel) ? "meta-llama/llama-4-scout-17b-16e-instruct" : _options.GroqVisionModel.Trim())
-                : (string.IsNullOrWhiteSpace(_options.GroqModel) ? "llama-3.3-70b-versatile" : _options.GroqModel.Trim());
+            var hasImage = !string.IsNullOrWhiteSpace(imageDataUrl);
+            var candidates = hasImage
+                ? new List<string>
+                {
+                    string.IsNullOrWhiteSpace(_options.GroqVisionModel) ? "meta-llama/llama-4-scout-17b-16e-instruct" : _options.GroqVisionModel.Trim(),
+                    "meta-llama/llama-4-maverick-17b-128e-instruct"
+                }
+                : new List<string>
+                {
+                    string.IsNullOrWhiteSpace(_options.GroqModel) ? "llama-3.3-70b-versatile" : _options.GroqModel.Trim(),
+                    "llama-3.1-8b-instant",
+                    "openai/gpt-oss-20b",
+                    "openai/gpt-oss-120b"
+                };
 
-            try
+            var tried = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var groqFailedWith404 = false;
+
+            foreach (var groqModel in candidates.Where(m => !string.IsNullOrWhiteSpace(m) && tried.Add(m)))
             {
-                var text = await CallOpenAiCompatibleAsync(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    _options.GroqApiKey!,
-                    groqModel,
-                    systemPrompt,
-                    history,
-                    userPrompt,
-                    imageDataUrl,
-                    extraHeaders: null,
-                    cancellationToken);
-                if (!string.IsNullOrWhiteSpace(text))
-                    return new PlantAssistantReply(text, "Groq AI");
+                try
+                {
+                    var text = await CallOpenAiCompatibleAsync(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        _options.GroqApiKey!,
+                        groqModel,
+                        systemPrompt,
+                        history,
+                        userPrompt,
+                        hasImage ? imageDataUrl : null,
+                        extraHeaders: null,
+                        cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(text))
+                        return new PlantAssistantReply(text, $"Groq AI ({groqModel})");
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    groqFailedWith404 = true;
+                    _logger.LogWarning(ex, "Groq model {Model} returned 404; trying next model.", groqModel);
+                    failures.Add($"Groq ({groqModel}): HTTP 404");
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(ex, "Groq model {Model} failed; trying next fallback.", groqModel);
+                    failures.Add($"Groq ({groqModel}): {ShortError(ex)}");
+                    if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden })
+                        break;
+                }
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+
+            // If static models 404'd, dynamically query Groq /models to pick an active chat model
+            if (groqFailedWith404)
             {
-                _logger.LogWarning(ex, "Groq provider failed; trying next fallback.");
-                failures.Add($"Groq: {ShortError(ex)}");
+                var discovered = await DiscoverGroqChatModelAsync(_options.GroqApiKey!, tried, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(discovered))
+                {
+                    try
+                    {
+                        var text = await CallOpenAiCompatibleAsync(
+                            "https://api.groq.com/openai/v1/chat/completions",
+                            _options.GroqApiKey!,
+                            discovered,
+                            systemPrompt,
+                            history,
+                            userPrompt,
+                            imageDataUrl: null,
+                            extraHeaders: null,
+                            cancellationToken);
+                        if (!string.IsNullOrWhiteSpace(text))
+                            return new PlantAssistantReply(text, $"Groq AI ({discovered})");
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        _logger.LogWarning(ex, "Groq discovered model {Model} failed.", discovered);
+                        failures.Add($"Groq ({discovered}): {ShortError(ex)}");
+                    }
+                }
             }
         }
 
@@ -391,7 +445,10 @@ public sealed class PlantAssistantService : IPlantAssistantService
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"AI provider returned {(int)response.StatusCode}.", null, response.StatusCode);
+        {
+            var errBody = await ReadShortErrorBodyAsync(response, cancellationToken);
+            throw new HttpRequestException($"AI provider returned {(int)response.StatusCode}: {errBody}", null, response.StatusCode);
+        }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -487,31 +544,87 @@ public sealed class PlantAssistantService : IPlantAssistantService
         return sb.ToString().Trim();
     }
 
+    private async Task<string?> DiscoverGroqChatModelAsync(
+        string apiKey,
+        HashSet<string> alreadyTried,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.groq.com/openai/v1/models");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+            using var resp = await _httpClient.SendAsync(req, cancellationToken);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var ids = new List<string>();
+            foreach (var item in data.EnumerateArray())
+            {
+                if (!item.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.String) continue;
+                var id = idEl.GetString()!;
+                if (alreadyTried.Contains(id)) continue;
+                var lower = id.ToLowerInvariant();
+                if (lower.Contains("whisper") || lower.Contains("tts") || lower.Contains("guard") || lower.Contains("safeguard") || lower.Contains("embed"))
+                    continue;
+                ids.Add(id);
+            }
+
+            return ids.FirstOrDefault(id => id.Contains("llama", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("qwen", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault(id => id.Contains("gpt-oss", StringComparison.OrdinalIgnoreCase))
+                ?? ids.FirstOrDefault();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<string> ReadShortErrorBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            return body.Length > 280 ? body[..280] : body;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
     private static int ScoreIpmMatch(PestIpmCatalogItemDto item, string foldedQuestion, string? cropName)
     {
         var score = 0;
+        var questionTokens = new HashSet<string>(
+            foldedQuestion.Split([' ', ',', '.', '?', '!', '/', '(', ')', ':', ';', '-', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries),
+            StringComparer.Ordinal);
         var foldedName = FoldVietnamese(item.Name);
         foreach (var word in foldedName.Split([' ', '/', '(', ')'], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (word.Length >= 3 && foldedQuestion.Contains(word, StringComparison.Ordinal))
+            if (word.Length >= 3 && word != "benh" && questionTokens.Contains(word))
                 score += 6;
         }
 
-        // Symptom keywords
+        // Symptom keywords (phrase matches)
         var symptomSignals = new (string Keyword, string TargetMatch)[]
         {
-            ("hinh thoi", "dao on"), ("chay la", "dao on"), ("co bong", "dao on"),
-            ("chay ray", "ray"), ("goc than", "ray"), ("ray", "ray"),
-            ("an la", "sau an la"), ("cuon la", "sau an la"), ("thung la", "sau an la"), ("sau", "sau an la"),
-            ("xoan", "bo tri"), ("bac mau", "bo tri"), ("bo tri", "bo tri"),
-            ("cham vang", "nhen do"), ("to manh", "nhen do"), ("nhen", "nhen do"),
+            ("hinh thoi", "dao on"), ("chay la", "dao on"), ("co bong", "dao on"), ("dao on", "dao on"),
+            ("chay ray", "ray"), ("goc than", "ray"), ("ray nau", "ray"),
+            ("an la", "sau an la"), ("cuon la", "sau an la"), ("thung la", "sau an la"), ("sau an", "sau an la"),
+            ("xoan dot", "bo tri"), ("bac mau", "bo tri"), ("bo tri", "bo tri"),
+            ("cham vang", "nhen do"), ("to manh", "nhen do"), ("nhen do", "nhen do"),
             ("bot trang", "phan trang"), ("phan trang", "phan trang"),
-            ("lom", "than thu"), ("thoi qua", "than thu"), ("dom vong", "than thu"), ("than thu", "than thu"),
+            ("dom vong", "than thu"), ("thoi qua", "than thu"), ("than thu", "than thu"),
             ("moc suong", "suong mai"), ("suong mai", "suong mai"),
-            ("heo ru", "heo xanh"), ("heo xanh", "heo xanh"), ("heo", "heo xanh"),
+            ("heo ru", "heo xanh"), ("heo xanh", "heo xanh"),
             ("thoi re", "thoi re"), ("chet nhanh", "thoi re"), ("ung nuoc", "thoi re"),
-            ("kham", "kham la"), ("loang lo", "kham la"), ("virus", "kham la"),
-            ("vang la", "dinh duong"), ("thieu dam", "dinh duong"), ("ph", "dinh duong"), ("dinh duong", "dinh duong")
+            ("kham la", "kham la"), ("loang lo", "kham la"), ("virus", "kham la"),
+            ("vang la", "dinh duong"), ("thieu dam", "dinh duong"), ("dinh duong", "dinh duong")
         };
 
         foreach (var (keyword, targetMatch) in symptomSignals)
@@ -519,7 +632,7 @@ public sealed class PlantAssistantService : IPlantAssistantService
             if (foldedQuestion.Contains(keyword, StringComparison.Ordinal) &&
                 foldedName.Contains(targetMatch, StringComparison.Ordinal))
             {
-                score += 8;
+                score += 10;
             }
         }
 
